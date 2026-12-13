@@ -57,20 +57,25 @@ Semua pemeriksaan dilakukan di server. Menyembunyikan tombol di layar hanyalah k
 | Catat perbaikan & biaya | ✅ | — | — | — | — |
 
 ### Inventaris dan pembelian
+Bawaan yang **dibangun di Fase 3** (keputusan Owner G14 & G16). Semua bisa diubah Owner di menu **Hak Akses**.
+
 | Aksi | Owner | Supervisor | Kasir/Ops | Stok/Gudang | Karyawan |
 |---|---|---|---|---|---|
-| Buat item stok baru (NEEDS_OWNER_SETUP) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Lengkapi & aktifkan item, BOM, konversi | ✅ | — | — | — | — |
-| Catat barang datang | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Lihat harga beli, master cost, HPP | ✅ | ⚙️ | — | ⚙️ | — |
-| Isi nominal nota (Opsi A, write-only) | ✅ | ✅ | ⚙️ | ⚙️ | ⚙️ |
-| Laporkan waste / konsumsi internal | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Approve/reject waste | ✅ | 🔑 | — | 🔑 | — |
-| Tambah Shopping List manual, ajukan pembelian | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Approve/reject pembelian | ✅ | 🔑 | — | — | — |
-| Adjustment stok (kembalikan bahan layak, dll.) | ✅ | 🔑 | — | 🔑 | — |
-| Stock opname: hitung fisik | ✅ | ✅ | — | ✅ | — |
-| Stock opname: setujui selisih (TBD 9) | ✅ | 🔑 | — | — | — |
+| Buat item stok baru (menunggu setup Owner) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Lengkapi & aktifkan item, satuan/konversi, batas minimum, resep | ✅ | — | — | — | — |
+| Catat barang datang (barang + jumlah + foto nota, tanpa nominal) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Lihat harga beli, modal rata-rata, nilai stok, HPP | ✅ | ⚙️ | ⚙️ | ⚙️ | ⚙️ |
+| Isi & validasi nominal nota (G14 Opsi B; tanpa melihat modal/HPP) | ✅ | ⚙️ | ⚙️ | ⚙️ | ⚙️ |
+| Laporkan waste / pemakaian internal | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Setujui/tolak waste | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
+| Tambah daftar belanja manual, ajukan pembelian | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Setujui/tolak pembelian | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
+| Penyesuaian stok (kembalikan bahan layak, dll.) | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
+| Cabut tanda "tidak tersedia" (PROPOSED: pemegang wewenang waste atau penyesuaian) | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
+| Stock opname: hitung fisik (jumlah sistem terlihat, G15) | ✅ | ✅ | — | ✅ | — |
+| Stock opname: setujui/tolak selisih | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
+
+G16: saat ini **semua persetujuan hanya Owner**. Owner bisa memberi wewenang (🔑) ke orang tertentu kapan saja, tanpa batas nominal. Izin isi nominal nota awalnya tidak diberikan ke siapa pun selain Owner (migrasi `0008` mencabut bawaan Supervisor dari rancangan awal).
 
 ### Kas dan keuangan
 | Aksi | Owner | Supervisor | Kasir/Ops | Stok/Gudang | Karyawan |
@@ -101,7 +106,7 @@ Semua pemeriksaan dilakukan di server. Menyembunyikan tombol di layar hanyalah k
 
 1. **Nominal gaji, slip, lembur, bonus, potongan, dan kasbon** hanya untuk: pemilik data (Akun Saya), Owner, dan akun yang diberi wewenang `payroll.view_all` oleh Owner.
 2. **Layar bersama** (Tablet POS, dashboard operasional) tidak pernah menampilkan data di atas, walaupun yang login Owner. Akun Saya di tablet bersama hanya terbuka setelah verifikasi ulang PIN, dan tertutup otomatis setelah 60 detik tanpa sentuhan (angka 60 detik PROPOSED).
-3. **Harga beli dan HPP** tidak tampil untuk karyawan tanpa izin; Opsi A berarti karyawan bisa *mengisi* nominal nota tetapi tidak bisa *melihat* riwayat harga.
+3. **Harga beli, modal rata-rata, nilai stok, dan HPP** tidak dikirim server ke karyawan tanpa izin `inventory.cost.view` (bukan sekadar disembunyikan di layar). Pemegang izin isi nominal nota (G14 Opsi B) melihat nominal nota tetapi tidak melihat modal rata-rata/HPP. Foto nota hanya terbuka untuk pengunggah, Owner, dan yang berizin melihat nominal; foto waste untuk pelapor, Owner, dan pemegang wewenang waste.
 4. **Profit** hanya untuk Owner dan akun yang diberi izin (§11).
 5. **Password tidak pernah dapat dilihat.** Owner hanya bisa me-reset.
 6. Setiap kali data privat orang lain dibuka, aksi itu dicatat di audit log (siapa membuka data siapa).

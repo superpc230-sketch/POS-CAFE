@@ -47,6 +47,17 @@ Skala: **Dampak** (Tinggi/Sedang/Rendah) × **Kemungkinan** (Tinggi/Sedang/Renda
 | R24 | **Ruang lingkup terlalu besar** sehingga tidak pernah selesai | Tinggi | Tinggi | Bertahap sesuai §15; setiap fase dipakai dulu di cafe sebelum fase berikutnya dimulai. |
 | R25 | **Printer struk tidak cocok** dengan browser | Sedang | Sedang | Tunggu TBD 16. Jalur aman awal: dialog cetak browser ke printer yang dikenali sistem; ESC/POS langsung lewat Web Bluetooth/USB hanya di Chrome Android/desktop. |
 
+## E. Stok dan pembelian (dibangun di Fase 3)
+
+| # | Risiko | Dampak | Kemungkinan | Penanganan |
+|---|---|---|---|---|
+| R26 | **Stok di aplikasi berbeda dengan stok fisik** (resep tidak akurat, waste tidak dicatat, barang datang lupa dicatat) | Sedang | Tinggi | Setiap perubahan stok tercatat sebagai baris riwayat (tidak pernah ditimpa), lengkap dengan siapa dan kenapa. Stock opname mencatat selisihnya sebagai penyesuaian yang harus disetujui. Sesuai blueprint §7.3, pesanan tidak diblokir walau stok kurang, jadi stok bisa minus. Stok minus ditandai merah supaya cepat dicek. |
+| R27 | **Stok berkurang dua kali** karena pesanan dikirim ulang dari tablet offline | Sedang | Rendah | Pemotongan stok memakai kunci unik per (dokumen, barang, jenis). Kiriman ulang tidak membuat baris kedua. Sudah diuji otomatis. |
+| R28 | **Modal (HPP) berubah setelah nominal nota diisi belakangan** (Opsi B, G14) | Sedang | Tinggi | Saat barang datang tanpa nominal, nilainya sementara memakai modal rata-rata saat itu. Saat Owner mengisi nominal, selisihnya dibukukan sebagai "selisih nilai" pada riwayat, bukan diam-diam mengubah angka lama. Layar Beranda mengingatkan nota yang belum diisi nominalnya. |
+| R29 | **Data modal/harga beli terlihat orang yang tidak berhak** | Sedang | Sedang | Server tidak mengirim kolom modal/nilai sama sekali kepada akun tanpa izin `inventory.cost.view`. Jadi kolom itu tidak sekadar disembunyikan di layar. Diuji otomatis untuk akun karyawan. |
+| R30 | **Foto nota memperbesar database dan backup** | Rendah | Sedang | Foto dikecilkan di perangkat sebelum dikirim (sisi terpanjang ±1600 px, JPEG, maks 2 MB). Perkiraan ±200–400 KB per foto. Ukuran backup perlu dipantau tiap bulan (lihat runbook). Bila nanti terlalu besar, foto bisa dipindah ke penyimpanan file terpisah tanpa mengubah layar. |
+| R31 | **Tablet offline tidak memberi peringatan stok menipis** | Rendah | Sedang | Peringatan stok dihitung di server. Saat tablet offline, pesanan tetap jalan, dan stok dipotong saat sinkron. Peringatan muncul di daftar Stok dan Beranda setelah sinkron. |
+
 ## Risiko teratas yang paling perlu diperhatikan Owner
 
 1. **R2/R3**: pilih tablet Android dan jangan pernah menghapus data browser di tablet POS.

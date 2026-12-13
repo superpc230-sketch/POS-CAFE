@@ -15,7 +15,7 @@ Panduan ini ditulis untuk Owner. Beberapa langkah memakai perintah di terminal s
 3. [Memasang di VPS pertama kali](#3-memasang-di-vps-pertama-kali)
 4. [Domain dan HTTPS](#4-domain-dan-https)
 5. [Membuat Owner pertama](#5-membuat-owner-pertama)
-6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android)
+6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android) (termasuk 6.6 Stok & pembelian)
 7. [Backup harian](#7-backup-harian)
 8. [Uji restore (aman, tidak menyentuh data asli)](#8-uji-restore-aman-tidak-menyentuh-data-asli)
 9. [Pemulihan penuh saat darurat](#9-pemulihan-penuh-saat-darurat)
@@ -304,6 +304,39 @@ Penting untuk tablet kasir (terutama Tablet POS offline, yang menyimpan transaks
 
 **Memantau:** menu **Tablet POS** dan **Laporan Penjualan → Sinkron Tablet POS** menampilkan sinkron terakhir, antrean, dan masalah tiap tablet. Bila tablet masih punya antrean atau masalah, laporan diberi tanda "mungkin belum lengkap".
 
+
+### 6.6 Stok & pembelian (Fase 3): pemakaian harian
+
+Semua ada di menu **Stok & Pembelian**. Tab yang tampil tergantung izin tiap akun; angka kecil di tab = hal yang menunggu tindakan. Owner juga melihat ringkasannya di **Beranda → "Perlu tindakan di Stok & Pembelian"**.
+
+**Persiapan sekali (Owner):**
+
+1. **Stok → Barang baru**: isi nama, kategori, dan **satuan dasar** (satuan terkecil yang dipakai menghitung, mis. `g`, `ml`, `pcs`). Satuan dasar **terkunci** setelah barang dipakai, jadi pilih dengan teliti.
+2. Buka barang → **Setup & aktifkan / Atur barang**: tambah satuan beli (mis. `kg = 1000 g`, `karton = 12 liter`), isi **batas minimum** bila perlu, lalu **Simpan & aktifkan**. Barang yang dibuat karyawan saat mencatat barang datang berstatus **Menunggu setup** sampai langkah ini selesai.
+3. **Resep**: pilih menu → isi bahan dan jumlah per porsi → **Simpan & setujui**. Mulai saat itu stok bahan berkurang otomatis setiap pesanan menu itu dikirim ke dapur/bar. Mengubah resep = buat draf baru lalu **Setujui & pakai**; resep lama tetap tersimpan di riwayat.
+
+**Harian (karyawan):**
+
+- **Barang datang**: **Catat barang datang** → pilih barang, isi jumlah, ambil **foto nota** → simpan. Stok langsung bertambah. Karyawan **tidak** mengisi nominal (keputusan G14).
+- **Waste**: **Laporkan waste** bila ada bahan rusak, kedaluwarsa, tumpah, makan karyawan, dll. Stok baru berkurang **setelah disetujui** Owner.
+- **Belanja**: bahan di bawah batas minimum otomatis masuk **Daftar belanja**. Centang bahan → **Ajukan pembelian** → tunggu persetujuan. Setelah disetujui, tekan **Catat barang datang** dari pengajuan itu saat barang tiba.
+- **Bahan habis mendadak**: buka barang → **Tandai tidak tersedia**, supaya tim tahu.
+
+**Harian/mingguan (Owner):**
+
+- **Barang datang → Nominal belum diisi**: buka nota, cocokkan dengan foto, isi **nominal per baris** dan **dibayar dari**, lalu simpan. Sampai diisi, modal memakai nilai sementara (rata-rata saat itu). Salah isi? **Koreksi nominal** dengan alasan.
+- **Waste** dan **Belanja**: setujui atau tolak (alasan tercatat).
+- **Stock opname** (disarankan rutin, mis. mingguan): **Mulai stock opname** → pilih semua barang atau per kategori → isi **hitungan fisik** → **Kirim untuk disetujui** → Owner **Periksa** selisihnya lalu setujui. Hanya selisih yang disetujui yang mengubah stok.
+- Koreksi kecil di luar opname (mis. bahan batal yang masih layak dipakai): buka barang → **Penyesuaian stok** dengan alasan.
+
+**Yang perlu diketahui:**
+
+- Stok **boleh minus**: pesanan tidak pernah diblokir karena stok (blueprint §7.3). Stok minus ditandai merah, artinya ada barang datang/waste yang belum dicatat atau resep perlu dicek.
+- Riwayat setiap barang (**Riwayat stok**) tidak bisa dihapus atau diubah; koreksi selalu berupa baris baru beralasan.
+- Kolom **modal/nilai** hanya terlihat oleh Owner dan akun yang diberi izin "lihat modal". Server tidak mengirim angka itu ke akun lain.
+- Di **Tablet POS offline**, peringatan "stok menipis" tidak muncul saat internet mati; stok tetap dipotong ketika antrean terkirim.
+- Foto nota ikut tersimpan di database, jadi ukuran backup bertambah (perkiraan ±200–400 KB per foto). Pantau di **Pemeriksaan rutin** (bagian 14).
+
 ---
 
 ## 7. Backup harian
@@ -502,6 +535,8 @@ Karyawan yang lupa password cukup meminta Owner menekan **Reset password** di ha
 | Harian | Sinkron tablet | Beranda Owner tanpa peringatan "aksi tablet perlu dicek"; menu **Tablet POS**: sinkron terakhir baru dan antrean 0 |
 | Bulanan | Uji restore | `docker compose run --rm backup restore-check.sh` |
 | Bulanan | Ruang disk VPS | `df -h /` (sisakan minimal 20% kosong) |
+| Bulanan | Ukuran database (foto nota ikut di dalamnya) | `docker compose exec db psql -U pos -d pos -c "select pg_size_pretty(pg_database_size(current_database()))"`; bandingkan dengan bulan lalu |
+| Mingguan | Stok | **Beranda**: tidak ada nota yang lama belum diisi nominalnya; waste & pengajuan sudah diputuskan. Stock opname sesuai jadwal cafe |
 | Bulanan | Update keamanan server | Otomatis (bagian 3.1); restart VPS di waktu sepi jika diminta: `sudo reboot` |
 
 Melihat log aplikasi jika ada keluhan:

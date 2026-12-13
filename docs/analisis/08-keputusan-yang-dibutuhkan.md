@@ -127,4 +127,28 @@ Blueprint menetapkan: offline hanya dijamin di **satu** tablet yang sudah login 
 - Bila Tablet POS offline **hilang atau di-reset sebelum antreannya terkirim**, transaksi itu tidak bisa dipulihkan. Uang tunai di laci tetap jadi pegangan.
 - Kunci masuk offline disimpan di tablet terkunci PIN. Batas salah 5× hanya berlaku di aplikasi; orang yang menyalin isi penyimpanan tablet bisa mencoba semua kombinasi PIN di komputer lain. Penanganan: **cabut tablet** di menu Tablet POS (semua kirimannya ditolak), aktifkan kunci layar Android. Data gaji tidak pernah disimpan di tablet.
 
+---
+
+## Keputusan sementara di Fase 3 (PROPOSED) — mohon dicek Owner
+
+Yang **sudah pasti** (blueprint + jawaban Owner G13–G16): modal rata-rata bergerak; karyawan mengisi barang + foto nota, nominal diisi Owner/orang berizin; penghitung opname boleh melihat stok sistem; penyetuju hanya Owner dulu; stok berkurang saat pesanan dikirim ke dapur/bar dan pesanan **tidak diblokir** walau stok kurang (§7.3); batal item tidak mengembalikan stok otomatis. Detail di bawah **belum ditentukan**, jadi saya pakai usulan yang aman. Tidak ada harga, nominal, atau batas approval yang dikarang.
+
+| No | Hal | Usulan yang dipakai sekarang | Bisa diubah di |
+|---|---|---|---|
+| P21 | Klasifikasi waste kategori "Lainnya" | Dianggap **kerugian** dulu (catatan wajib). Saat menyetujui, Owner bisa mengubahnya jadi **pemakaian internal** | Saat menyetujui waste |
+| P22 | Pilihan "dibayar dari" saat mengisi nominal nota | Kas laci kasir, Kas kecil, Uang Owner, Transfer/rekening cafe, Uang karyawan (diganti nanti), Lainnya. **Hanya dicatat**. Belum memotong kas/membuat jurnal (itu Fase 4) | Menunggu Fase 4 |
+| P23 | Menandai bahan "habis sementara" | Siapa pun yang boleh lapor waste bisa menandai. Yang boleh **menghapus tanda** hanya Owner atau yang punya wewenang setujui waste / penyesuaian stok | Hak Akses |
+| P24 | Daftar belanja otomatis | Bahan yang turun **di bawah stok minimum** otomatis masuk daftar belanja **tanpa jumlah** (jumlah diisi saat diajukan). Hilang sendiri bila stok naik lagi di atas minimum lewat barang datang | — |
+| P25 | Pengajuan pembelian selesai | Status jadi **"Sudah datang"** begitu ada nota barang datang pertama yang ditautkan, walau jumlahnya belum lengkap | — |
+| P26 | Stock opname | Hanya **satu opname berjalan** per cafe. Opname yang **ditolak tidak bisa dibuka lagi**; buat opname baru | — |
+| P27 | Rincian modal rata-rata (G13) | Barang datang tanpa nominal → nilai **sementara** = jumlah × modal rata-rata saat itu. Saat nominal diisi, selisihnya dibagi: bagian barang yang masih ada → nilai persediaan; bagian yang sudah terpakai → **koreksi HPP**. Modal rata-rata tidak pernah di bawah 0 | — |
+| P28 | Koreksi nominal nota yang sudah diisi | Boleh, **alasan wajib**, tercatat di riwayat dan audit | — |
+| P29 | Satuan di resep | Resep **tidak boleh** memakai satuan yang beratnya tidak tetap (mis. "ekor" ayam). Pakai satuan dasar (gram) | — |
+| P30 | Satuan dasar barang | **Terkunci** setelah barang punya riwayat stok atau dipakai di resep (supaya angka lama tetap benar) | — |
+| P31 | Foto nota & foto waste | Disimpan di database (ikut backup). Dikecilkan otomatis di perangkat (sisi terpanjang ±1600 px, maks 2 MB) | — |
+| P32 | Izin bawaan peran Supervisor | Izin "isi nominal nota" **tidak** diberikan bawaan (sesuai G14: hanya Owner/orang yang Owner beri). Owner bisa memberikannya per orang | Hak Akses |
+| P33 | Peringatan stok menipis di kasir | Muncul 4 detik setelah pesanan terkirim (online). **Tablet offline tidak menampilkannya**; peringatan muncul di Stok/Beranda setelah sinkron | — |
+
+---
+
 Masih terbuka dari daftar sebelumnya: **K2** VPS & domain, penyedia penyimpanan backup, **K6** model printer, **K9** bentuk diskon/promo, **K13** nama & logo cafe untuk struk, server staging.

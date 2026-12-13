@@ -86,18 +86,33 @@ Urutan fase mengikuti blueprint §15. Prinsip: **satu fase disetujui Owner → d
 
 ## Fase 3 — Inventaris dan pembelian
 
-Item stok + approval setup, satuan & konversi, penerimaan barang, BOM berversi, pengurangan stok saat order dikirim, waste/internal use, minimum stock, shopping list, purchase request, penerimaan pembelian, stock opname (setelah TBD 9 diputuskan).
+Keputusan Owner yang dipakai: **G13** modal rata-rata bergerak, **G14** Opsi B (karyawan mencatat barang + jumlah + foto nota; nominal diisi/divalidasi Owner atau yang diberi izin), **G15** penghitung opname boleh melihat jumlah sistem, **G16** penyetuju = Owner saja dulu (Owner bisa memberi wewenang per orang, tanpa batas nominal).
 
-**Acceptance test:**
-- [ ] Stok berkurang saat order dikirim, sesuai BOM versi saat itu.
-- [ ] Pembatalan tidak mengembalikan stok otomatis.
-- [ ] Waste pending belum mengurangi stok; approval menghasilkan tepat satu mutasi.
-- [ ] Item `NEEDS_OWNER_SETUP` tidak bisa dipakai di BOM.
-- [ ] Karyawan tanpa izin tidak menerima data harga beli/HPP dari API.
+| Deliverable | Keterangan |
+|---|---|
+| Item stok + setup Owner | Karyawan membuat item → `Menunggu setup Owner`; Owner melengkapi satuan dasar, satuan beli/pakai (konversi, berat tidak tetap), batas minimum, lalu mengaktifkan. Satuan dasar terkunci setelah ada riwayat stok/dipakai resep |
+| Buku stok (mutasi) | Setiap perubahan stok = satu baris mutasi yang tidak bisa diubah/dihapus (dijaga trigger database); kiriman ulang tidak dobel |
+| Barang datang (Opsi B) | Barang + jumlah + foto nota (dikecilkan di perangkat, disimpan di database, ikut backup). Stok langsung bertambah; nilai sementara memakai modal rata-rata saat itu; nominal final mengoreksi nilai (koreksi wajib alasan) |
+| Resep berversi (BOM) | Owner menyusun draf → disetujui jadi versi baru; versi lama tidak berubah. Pesanan mengunci versi resep saat dikirim |
+| Potong stok saat pesanan dikirim | Termasuk dari Tablet POS offline (saat sinkron). Stok kurang → peringatan ke kasir, pesanan tidak diblokir |
+| Waste & pemakaian internal | 8 kategori; stok baru berkurang setelah disetujui; bisa menandai bahan "tidak tersedia"; ringkasan nilai untuk Owner |
+| Daftar belanja & pengajuan pembelian | Otomatis saat stok ≤ minimum; manual; ajukan → setujui/tolak → catat barang datang dari pengajuan |
+| Stock opname | Mulai (semua/kategori) → hitung → kirim → setujui/tolak; selisih jadi mutasi |
+| Privasi biaya | Harga beli, modal, nilai stok, HPP hanya dikirim server ke Owner / izin `inventory.cost.view`; nominal nota ke izin `inventory.receipt.amount.enter` (tanpa modal/HPP) |
+| Layar web | Menu **Stok & Pembelian** (tab Stok, Barang datang, Waste, Belanja, Stock opname, Resep sesuai izin) + daftar "Perlu tindakan" di Beranda |
+
+**Acceptance test Fase 3 (§16 Inventaris):** semua lulus tes otomatis (status: dibangun, menunggu pemeriksaan Owner).
+- [x] Stok berkurang saat order dikirim, sesuai BOM versi saat itu. — `apps/api/test/inventory.test.ts` ("stok berkurang saat pesanan dikirim, bukan saat dibayar…", "resep baru tidak mengubah pesanan lama…"); browser `apps/web/e2e/fase3.spec.ts` (Es Kopi Susu memotong 150 ml susu + 18 g kopi)
+- [x] Pembatalan tidak mengembalikan stok otomatis. — `inventory.test.ts` (bahan yang masih layak dikembalikan lewat Penyesuaian stok dengan alasan)
+- [x] Waste pending belum mengurangi stok; approval menghasilkan tepat satu mutasi. — `inventory.test.ts` (dua persetujuan bersamaan → tepat satu mutasi); `fase3.spec.ts`
+- [x] Item `NEEDS_OWNER_SETUP` tidak bisa dipakai di BOM. — `inventory.test.ts` (ditolak `ITEM_NEEDS_SETUP`)
+- [x] Karyawan tanpa izin tidak menerima data harga beli/HPP dari API. — `inventory.test.ts` ("daftar stok, detail, barang datang, dan waste tanpa harga/modal/nilai"); `fase3.spec.ts` (karyawan tidak melihat nilai stok maupun isian nominal)
+
+**Tambahan yang ikut diuji:** kiriman ulang barang datang/penyesuaian dengan kunci yang sama tidak dobel; satuan berat tidak tetap wajib hasil timbang; nominal diisi belakangan → modal rata-rata dan koreksi HPP sesuai rumus (`packages/shared/test/inventory.test.ts`); foto nota hanya untuk pengunggah, Owner, atau yang berizin; stok ≤ minimum masuk daftar belanja sekali saja; pengajuan ditolak → barang kembali ke daftar; opname tidak menghitung penjualan setelah barang dihitung sebagai selisih; jumlah & nilai stok selalu sama dengan jumlah semua mutasi; buku stok dan dokumen tidak bisa dihapus langsung di database; tampilan ponsel tanpa geser ke samping.
 
 ## Fase 4 — Kas dan keuangan
 
-Estimasi kas laci real-time, kas kecil, closing harian, reimbursement, jurnal otomatis (DP, pembelian, HPP, kasbon, gaji, penarikan Owner), laporan setelah metode costing disepakati (TBD 7).
+Estimasi kas laci real-time, kas kecil, closing harian, reimbursement, jurnal otomatis (DP, pembelian, HPP, kasbon, gaji, penarikan Owner), laporan (metode costing: modal rata-rata bergerak, keputusan G13).
 
 **Acceptance test:**
 - [ ] Pembelian persediaan tidak tercatat dua kali.

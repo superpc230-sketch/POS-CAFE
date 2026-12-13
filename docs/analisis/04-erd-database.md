@@ -643,6 +643,30 @@ Catatan:
 - Opsi A dan B pembelian (TBD 8) sama-sama didukung oleh `amount_entered` dan `amount_final`.
 - Kolom biaya (`unit_cost`, `avg_unit_cost`, `amount_*`) tidak pernah dikirim ke pengguna tanpa izin `inventory.cost.view`.
 
+### Yang benar-benar dibuat di Fase 3 (migrasi `0007_inventory.sql` + `0008_inventory_guards.sql`)
+
+Rancangan di atas diwujudkan dengan penyesuaian berikut (keputusan Owner G13–G16):
+
+| Tabel | Isi | Catatan |
+|---|---|---|
+| `stock_items` | Barang stok: nama, kategori, satuan dasar, batas minimum, status (`NEEDS_OWNER_SETUP` / `ACTIVE` / `INACTIVE`), tanda "tidak tersedia" | Menyimpan jumlah sekarang (`qty_on_hand`), nilai persediaan (`stock_value`), dan modal rata-rata (`avg_cost`) — selalu sama dengan jumlah semua mutasi |
+| `stock_item_units` | Satuan beli/pakai + isi dalam satuan dasar; "berat tidak tetap" | Tidak pernah dihapus, hanya dinonaktifkan (riwayat lama tetap terbaca) |
+| `stock_movements` | Buku stok: perubahan jumlah & nilai, jumlah/nilai sesudahnya, koreksi HPP (`variance`), modal per satuan, sumber (`ref_type`, `ref_id`), alasan, pelaku | `UNIQUE (ref_type, ref_id, stock_item_id, kind)` → tidak pernah dobel. Jenis: RECEIPT, SALE, WASTE, INTERNAL_USE, ADJUSTMENT, OPNAME, COST_ADJUSTMENT |
+| `recipe_versions`, `recipe_lines` | Resep per menu berversi (DRAFT → APPROVED → RETIRED) | Satu APPROVED dan satu DRAFT per menu (indeks unik parsial). HPP saat disetujui disimpan (`cost_at_approval`). Tabel `RECIPES` terpisah tidak diperlukan |
+| `order_items.recipe_version_id` | Versi resep yang dipakai saat pesanan dikirim | Tidak bisa diubah setelah terisi |
+| `files` | Foto nota & foto waste (bytea di PostgreSQL) | Disimpan di database agar ikut backup harian; jenis berkas dicek dari isi (bukan nama), maks 2 MB, SHA-256 dicatat |
+| `goods_receipts`, `goods_receipt_lines` | Barang datang: pemasok, foto, pengajuan terkait, status nominal (`PENDING` / `FINAL`), sumber uang | Opsi B: `amount_final` diisi Owner/izin; `booked_value` = nilai yang sudah dibukukan ke persediaan |
+| `goods_receipt_amount_log` | Riwayat pengisian & koreksi nominal | Append-only; koreksi wajib alasan |
+| `waste_reports` | Laporan waste/pemakaian internal + keputusan | Final setelah diputuskan |
+| `shopping_list_items` | Daftar belanja (otomatis dari batas minimum / manual) | Satu entri terbuka per barang (indeks unik parsial) |
+| `purchase_requests`, `purchase_request_lines` | Pengajuan pembelian `PB-YYMMDD-NN` | Status PENDING → APPROVED/REJECTED → RECEIVED/CANCELLED |
+| `doc_counters` | Penomoran dokumen harian | |
+| `stock_opnames`, `stock_opname_lines` | Stock opname + hitungan | Satu opname aktif per outlet; jumlah sistem disimpan saat barang dihitung |
+
+Pengaman di database (trigger): semua tabel inventaris **tidak bisa DELETE/TRUNCATE**; buku stok tidak bisa di-UPDATE dan jumlah/nilai sesudahnya wajib sama dengan barang stoknya; resep yang disetujui hanya bisa berubah menjadi RETIRED (draf boleh dibuang); baris barang datang hanya kolom nominal yang boleh berubah; laporan waste, pengajuan, opname, dan daftar belanja yang sudah final tidak bisa diubah; foto tidak bisa diubah.
+
+Rumus modal rata-rata (G13) ada di `packages/shared/src/inventory.ts` dan diuji di `packages/shared/test/inventory.test.ts`. Angka desimal dihitung tepat (jumlah 3 desimal, nilai 2 desimal, modal 6 desimal), tanpa galat pecahan.
+
 ## 6. Kas dan keuangan
 
 ```mermaid

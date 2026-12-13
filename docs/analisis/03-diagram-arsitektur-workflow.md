@@ -203,29 +203,38 @@ flowchart TD
 
 ## 6. Inventaris dan pembelian
 
+> Status: **dibangun di Fase 3**. Keputusan Owner: G13 modal rata-rata, G14 Opsi B (nominal oleh Owner/yang diberi izin), G15 penghitung opname boleh melihat jumlah sistem, G16 penyetuju Owner saja dulu.
+
 ```mermaid
 flowchart TD
   subgraph ITEM["Item stok"]
-    I1["Karyawan buat item<br/>nama, kategori, satuan"] --> I2["NEEDS_OWNER_SETUP<br/>belum bisa dipakai di BOM"]
-    I2 --> I3["Owner lengkapi konversi, minimum,<br/>biaya → ACTIVE"]
+    I1["Karyawan buat item<br/>nama, kategori, satuan dasar"] --> I2["NEEDS_OWNER_SETUP<br/>bisa dicatat datang, belum bisa dipakai resep"]
+    I2 --> I3["Owner lengkapi satuan beli & konversi,<br/>batas minimum → ACTIVE"]
   end
   subgraph JUAL["Penjualan"]
-    S1["Order dikirim ke dapur/bar"] --> S2["Kurangi stok sesuai BOM versi aktif<br/>(stok kurang = peringatan saja)"]
-    S3["Item dibatalkan"] --> S4["Stok TIDAK kembali otomatis<br/>→ adjustment terpisah jika bahan masih layak"]
+    S1["Pesanan dikirim ke dapur/bar<br/>(online atau sinkron dari Tablet POS offline)"] --> S2["Kurangi stok sesuai versi resep saat itu<br/>(stok kurang / tidak tersedia = peringatan ke kasir saja)"]
+    S3["Item dibatalkan"] --> S4["Stok TIDAK kembali otomatis<br/>→ Penyesuaian stok + alasan bila bahan masih layak"]
   end
-  subgraph WASTE["Waste & konsumsi internal"]
-    W1["Karyawan lapor"] --> W2["PENDING_APPROVAL<br/>stok belum berkurang"]
-    W2 --> W3{"Owner / akun terverifikasi"}
-    W3 -- "Approve" --> W4["Tepat SATU mutasi stok<br/>+ klasifikasi loss / internal"]
-    W3 -- "Reject" --> W5["Selesai tanpa mutasi"]
+  subgraph WASTE["Waste & pemakaian internal"]
+    W1["Karyawan lapor: barang, jumlah, kategori,<br/>catatan, foto (opsional), tandai tidak tersedia"] --> W2["Menunggu persetujuan<br/>stok belum berkurang"]
+    W2 --> W3{"Owner / yang diberi wewenang"}
+    W3 -- "Setujui" --> W4["Tepat SATU mutasi stok<br/>kerugian / pemakaian internal"]
+    W3 -- "Tolak + alasan" --> W5["Selesai tanpa mutasi"]
   end
   subgraph BELI["Pembelian"]
-    P1["Stok di bawah minimum"] --> P3["Shopping List"]
+    P1["Stok ≤ batas minimum"] --> P3["Daftar belanja"]
     P2["Tambah manual"] --> P3
-    P3 --> P4["Purchase request"] --> P5{"Owner"}
-    P5 -- "Approve" --> P6["Belanja"] --> P7["Catat barang diterima<br/>+ foto nota + nominal (opsi A/B TBD)"]
-    P7 --> P8["Stok bertambah<br/>+ persediaan di keuangan (bukan beban)"]
-    P5 -- "Reject" --> P9["Selesai"]
+    P3 --> P4["Pengajuan pembelian PB-…"] --> P5{"Owner / yang diberi wewenang"}
+    P5 -- "Setujui" --> P6["Belanja"] --> P7["Karyawan catat barang datang<br/>barang + jumlah + foto nota (tanpa nominal)"]
+    P7 --> P8["Stok bertambah, nilai sementara = jumlah × modal rata-rata"]
+    P8 --> P10["Owner / izin isi nominal dari foto nota<br/>→ modal rata-rata dihitung ulang, selisih porsi terpakai = koreksi HPP"]
+    P5 -- "Tolak + alasan" --> P9["Barang kembali ke daftar belanja"]
+  end
+  subgraph OPN["Stock opname"]
+    O1["Mulai: semua barang / per kategori"] --> O2["Hitung fisik (jumlah sistem terlihat)<br/>jumlah sistem saat dihitung disimpan"]
+    O2 --> O3["Kirim"] --> O4{"Owner / yang diberi wewenang"}
+    O4 -- "Setujui" --> O5["Selisih jadi mutasi OPNAME"]
+    O4 -- "Tolak + alasan" --> O6["Tidak ada perubahan; mulai opname baru"]
   end
   I3 --> S2
 ```
