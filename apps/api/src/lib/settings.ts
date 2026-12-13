@@ -8,14 +8,17 @@ export interface TaxSetting {
   name: string;
   /** 1% = 100 basis poin. Bilangan bulat, supaya tidak ada pembulatan desimal. */
   rateBasisPoints: number;
+  /** Pajak dari harga setelah/sebelum diskon (TBD 5; bawaan PROPOSED: setelah diskon). */
+  base?: 'AFTER_DISCOUNT' | 'BEFORE_DISCOUNT';
 }
 export interface PrinterSetting {
   paperWidthMm: 58 | 80;
+  receiptFooter?: string;
 }
 
 /** Bawaan sesuai keputusan Owner G3 (pajak nonaktif) dan G5 (lebar kertas bisa diubah). */
-export const DEFAULT_TAX: TaxSetting = { enabled: false, name: 'PBJT', rateBasisPoints: 0 };
-export const DEFAULT_PRINTER: PrinterSetting = { paperWidthMm: 58 };
+export const DEFAULT_TAX: TaxSetting = { enabled: false, name: 'PBJT', rateBasisPoints: 0, base: 'AFTER_DISCOUNT' };
+export const DEFAULT_PRINTER: PrinterSetting = { paperWidthMm: 58, receiptFooter: '' };
 
 export async function readSettings(db: DbOrTx, outletId: string): Promise<SettingsResponse> {
   const [outlet] = await db.select().from(outlets).where(eq(outlets.id, outletId));
@@ -26,8 +29,8 @@ export async function readSettings(db: DbOrTx, outletId: string): Promise<Settin
   return {
     cafeName: outlet?.name ?? '',
     timezone: outlet?.timezone ?? 'Asia/Jakarta',
-    tax: { enabled: tax.enabled, name: tax.name, ratePercent: tax.rateBasisPoints / 100 },
-    printer: { paperWidthMm: printer.paperWidthMm },
+    tax: { enabled: tax.enabled, name: tax.name, ratePercent: tax.rateBasisPoints / 100, base: tax.base ?? 'AFTER_DISCOUNT' },
+    printer: { paperWidthMm: printer.paperWidthMm, receiptFooter: printer.receiptFooter ?? '' },
   };
 }
 

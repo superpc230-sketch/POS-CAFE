@@ -1,10 +1,9 @@
 import { Link } from 'react-router';
-import { useMe } from '../lib/auth';
+import { can, useAuth, useMe } from '../lib/auth';
 import { Icon, type IconName } from '../components/icons';
 import { Alert, Badge, PageHeader } from '../components/ui';
 
 const COMING: { icon: IconName; title: string; desc: string; phase: number }[] = [
-  { icon: 'table', title: 'POS & Meja', desc: 'Meja, pesanan, antrean dapur/bar, pembayaran tunai, QRIS (verifikasi manual), split, takeaway, struk.', phase: 1 },
   { icon: 'wifiOff', title: 'Kasir saat internet mati', desc: 'Transaksi tetap jalan di tablet, lalu dikirim otomatis saat internet kembali.', phase: 2 },
   { icon: 'box', title: 'Stok & Pembelian', desc: 'Barang datang, waste, shopping list, stock opname, persetujuan pembelian.', phase: 3 },
   { icon: 'wallet', title: 'Kas & Keuangan', desc: 'Kas laci, kas kecil, closing harian, reimbursement, laporan.', phase: 4 },
@@ -12,51 +11,61 @@ const COMING: { icon: IconName; title: string; desc: string; phase: number }[] =
   { icon: 'clock', title: 'Karyawan & Gaji', desc: 'Absensi, jadwal, izin/cuti, slip gaji (data gaji bersifat privat).', phase: 6 },
 ];
 
+interface Shortcut {
+  to: string;
+  icon: IconName;
+  title: string;
+  desc: string;
+  show: boolean;
+}
+
 export function HomePage() {
   const me = useMe();
+  const { quick } = useAuth();
   const owner = me.user.isOwner;
+  const pos = can(me, 'pos.order.manage') || can(me, 'pos.queue.check') || can(me, 'pos.payment.take');
+  const all: Shortcut[] = [
+    { to: '/kasir', icon: 'table', title: 'Kasir', desc: 'Meja, pesanan, antrean dapur/bar, pembayaran', show: pos },
+    { to: '/riwayat', icon: 'receipt', title: 'Riwayat Transaksi', desc: 'Lihat tagihan & cetak ulang struk', show: can(me, 'pos.history.view') },
+    { to: '/laporan', icon: 'chart', title: 'Laporan Penjualan', desc: 'Penjualan harian, menu terlaris, pembatalan', show: can(me, 'pos.reports.view') },
+    { to: '/pengaturan/menu', icon: 'cup', title: 'Menu', desc: 'Kategori, menu, harga', show: owner },
+    { to: '/pengaturan/meja', icon: 'table', title: 'Meja & Lantai', desc: 'Tambah dan atur meja', show: owner },
+    { to: '/perangkat', icon: 'device', title: 'Tablet POS', desc: 'Tablet bersama & ganti pengguna dengan PIN', show: owner },
+    { to: '/karyawan', icon: 'users', title: 'Karyawan & Akun', desc: 'Tambah karyawan, buat akun, reset password', show: owner },
+    { to: '/akses', icon: 'shield', title: 'Hak Akses', desc: 'Atur izin role dan wewenang approval', show: owner },
+    { to: '/pengaturan', icon: 'settings', title: 'Pengaturan', desc: 'Nama cafe, pajak, kertas & tulisan struk', show: owner },
+    { to: '/aktivitas', icon: 'list', title: 'Catatan Aktivitas', desc: 'Siapa melakukan apa dan kapan', show: can(me, 'audit.view') },
+  ];
+  const shortcuts = all.filter((s) => s.show);
+  const needsPin = !!quick?.device && !!quick.me?.canUsePin && !quick.me.hasPin;
+
   return (
     <>
-      <PageHeader title={`Halo, ${me.user.displayName}`} description="Fondasi aplikasi sudah aktif: akun, hak akses, catatan aktivitas, dan pengaturan." />
-
-      {owner && (
-        <section className="quick-grid" aria-label="Pintasan Owner">
-          <Link to="/karyawan" className="quick-card">
-            <Icon name="users" />
-            <span>
-              <strong>Karyawan & Akun</strong>
-              <small>Tambah karyawan, buat akun, reset password</small>
-            </span>
-          </Link>
-          <Link to="/akses" className="quick-card">
-            <Icon name="shield" />
-            <span>
-              <strong>Hak Akses</strong>
-              <small>Atur izin role dan wewenang approval</small>
-            </span>
-          </Link>
-          <Link to="/pengaturan" className="quick-card">
-            <Icon name="settings" />
-            <span>
-              <strong>Pengaturan</strong>
-              <small>Nama cafe, zona waktu, pajak, kertas struk</small>
-            </span>
-          </Link>
-          <Link to="/aktivitas" className="quick-card">
-            <Icon name="list" />
-            <span>
-              <strong>Catatan Aktivitas</strong>
-              <small>Siapa melakukan apa dan kapan</small>
-            </span>
-          </Link>
-        </section>
-      )}
-
-      {!owner && (
-        <Alert tone="info" title="Modul kerja belum tersedia">
-          Saat ini aplikasi baru berisi fondasi. Menu kerja Anda (POS, stok, absensi, dan lainnya) akan muncul di sini setelah fase berikutnya selesai dan disetujui Owner.
-        </Alert>
-      )}
+      <PageHeader title={`Halo, ${me.user.displayName}`} description="Pilih menu kerja Anda." />
+      <div className="stack-lg">
+        {needsPin && (
+          <Alert tone="info" title="Buat PIN untuk tablet ini">
+            Dengan PIN, Anda bisa ganti pengguna di tablet kasir tanpa mengetik password. <Link to="/akun">Buat PIN di Akun Saya</Link>
+          </Alert>
+        )}
+        {shortcuts.length > 0 ? (
+          <section className="quick-grid" aria-label="Menu kerja">
+            {shortcuts.map((s) => (
+              <Link key={s.to} to={s.to} className="quick-card">
+                <Icon name={s.icon} />
+                <span>
+                  <strong>{s.title}</strong>
+                  <small>{s.desc}</small>
+                </span>
+              </Link>
+            ))}
+          </section>
+        ) : (
+          <Alert tone="info" title="Belum ada menu kerja untuk akun Anda">
+            Minta Owner menambahkan izin sesuai tugas Anda.
+          </Alert>
+        )}
+      </div>
 
       <h2 className="section-title">Segera hadir</h2>
       <div className="module-grid">

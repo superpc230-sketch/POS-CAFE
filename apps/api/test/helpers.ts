@@ -39,23 +39,42 @@ export interface Res<T = any> {
   headers: Record<string, unknown>;
 }
 
-/** Klien uji yang menyimpan cookie sesi seperti browser. */
+/** Klien uji yang menyimpan cookie (sesi dan perangkat) seperti browser. */
 export class Agent {
-  cookie: string | null = null;
+  readonly jar = new Map<string, string>();
   constructor(private readonly app: FastifyInstance) {}
 
+  /** Cookie sesi login (pos_sid=...). Bisa diisi manual untuk menguji token lama. */
+  get cookie(): string | null {
+    const v = this.jar.get('pos_sid');
+    return v ? `pos_sid=${v}` : null;
+  }
+  set cookie(pair: string | null) {
+    if (!pair) this.jar.delete('pos_sid');
+    else this.jar.set('pos_sid', pair.slice(pair.indexOf('=') + 1));
+  }
+
+  private cookieHeader(): string | null {
+    if (this.jar.size === 0) return null;
+    return [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+  }
+
   async req<T = any>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown, headers: Record<string, string> = {}): Promise<Res<T>> {
+    const cookie = this.cookieHeader();
     const res = await this.app.inject({
       method,
       url,
-      headers: { ...(this.cookie ? { cookie: this.cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers },
+      headers: { ...(cookie ? { cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers },
       payload: body === undefined ? undefined : JSON.stringify(body),
     });
     const setCookie = res.headers['set-cookie'];
-    const first = Array.isArray(setCookie) ? setCookie[0] : setCookie;
-    if (first) {
-      const pair = first.split(';')[0]!;
-      this.cookie = pair.endsWith('=') ? null : pair;
+    for (const c of Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : []) {
+      const pair = c.split(';')[0]!;
+      const name = pair.slice(0, pair.indexOf('='));
+      const value = pair.slice(pair.indexOf('=') + 1);
+      const expired = /expires=Thu, 01 Jan 1970/i.test(c) || /max-age=0\b/i.test(c);
+      if (!value || expired) this.jar.delete(name);
+      else this.jar.set(name, value);
     }
     let parsed: unknown = res.body;
     try {
@@ -76,6 +95,12 @@ export class Agent {
   }
   patch<T = any>(url: string, body: unknown = {}) {
     return this.req<T>('PATCH', url, body);
+  }
+  /** Salin cookie perangkat (pos_dev) dari agen lain: mensimulasikan browser tablet yang sama. */
+  shareDeviceWith(other: Agent) {
+    const dev = other.jar.get('pos_dev');
+    if (dev) this.jar.set('pos_dev', dev);
+    return this;
   }
 }
 

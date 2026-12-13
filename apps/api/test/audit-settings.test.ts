@@ -49,7 +49,7 @@ describe('Pengaturan umum: pajak opsional dan lebar kertas (keputusan Owner G3, 
 
   it('bawaan: pajak nonaktif 0%, kertas 58 mm', async () => {
     const r = await owner.get('/api/settings');
-    expect(r.body.tax).toEqual({ enabled: false, name: 'PBJT', ratePercent: 0 });
+    expect(r.body.tax).toEqual({ enabled: false, name: 'PBJT', ratePercent: 0, base: 'AFTER_DISCOUNT' });
     expect(r.body.printer.paperWidthMm).toBe(58);
   });
 

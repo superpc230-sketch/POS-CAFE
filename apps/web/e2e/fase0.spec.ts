@@ -1,40 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-const SETUP_TOKEN = 'kode-e2e-lokal';
-const OWNER = { name: 'Rina Owner', username: 'rina', password: 'KopiSusuGulaAren-2026' };
-const STAFF = { name: 'Dewi Lestari', username: 'dewi', password: 'TehManisHangat-77' };
-const shots = process.env.E2E_SCREENSHOTS;
-
-test.describe.configure({ mode: 'serial' });
-
-/** Gagal jika ada error di console browser atau pelanggaran CSP. */
-function watchConsole(page: Page) {
-  const problems: string[] = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/status of 40[0-9]/.test(m.text())) problems.push(m.text());
-  });
-  page.on('pageerror', (e) => problems.push(e.message));
-  return problems;
-}
-
-async function shot(page: Page, name: string) {
-  if (!shots) return;
-  await page.waitForTimeout(400); // tunggu animasi menu/dialog selesai
-  await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
-}
-
-async function login(page: Page, username: string, password: string) {
-  await page.goto('/');
-  await expect(page).toHaveURL(/\/masuk$/);
-  await page.getByLabel('Username').fill(username);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Masuk' }).click();
-}
-
-async function logout(page: Page) {
-  await page.getByRole('button', { name: 'Keluar' }).click();
-  await expect(page.getByRole('heading', { name: 'Masuk' })).toBeVisible();
-}
+import { expect, test } from '@playwright/test';
+import { login, logout, OWNER, SETUP_TOKEN, shot, STAFF, watchConsole } from './helpers';
 
 let tempPassword = '';
 
@@ -155,7 +120,8 @@ test('karyawan wajib membuat password sendiri dan tidak bisa membuka menu Owner'
   await page.getByLabel('Ulangi password baru').fill(STAFF.password);
   await page.getByRole('button', { name: 'Simpan password baru' }).click();
   await expect(page.getByRole('heading', { name: `Halo, ${STAFF.name}` })).toBeVisible();
-  await expect(page.getByText('Modul kerja belum tersedia')).toBeVisible();
+  // Sejak Fase 1, role Kasir langsung melihat menu kerja POS di Beranda.
+  await expect(page.getByRole('link', { name: /Kasir/ }).first()).toBeVisible();
 
   const nav = page.getByRole('navigation', { name: 'Menu utama' });
   await expect(nav.getByRole('link', { name: 'Karyawan & Akun' })).toHaveCount(0);

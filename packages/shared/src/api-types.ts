@@ -25,8 +25,8 @@ export interface SetupStatusResponse {
 export interface SettingsResponse {
   cafeName: string;
   timezone: string;
-  tax: { enabled: boolean; name: string; ratePercent: number };
-  printer: { paperWidthMm: 58 | 80 };
+  tax: { enabled: boolean; name: string; ratePercent: number; base: 'AFTER_DISCOUNT' | 'BEFORE_DISCOUNT' };
+  printer: { paperWidthMm: 58 | 80; receiptFooter: string };
 }
 
 export interface RoleSummary {

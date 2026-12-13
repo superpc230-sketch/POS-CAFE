@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router';
-import { can, useAuth, useMe } from './lib/auth';
+import { can, canAny, useAuth, useMe } from './lib/auth';
 import { Layout } from './components/Layout';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { Alert, Button, EmptyState, Spinner } from './components/ui';
@@ -8,24 +8,33 @@ import { AccessPage } from './pages/AccessPage';
 import { AccountPage } from './pages/AccountPage';
 import { AuditPage } from './pages/AuditPage';
 import { AuthLayout } from './pages/AuthLayout';
+import { DevicesPage } from './pages/DevicesPage';
 import { EmployeeDetailPage } from './pages/EmployeeDetailPage';
 import { EmployeesPage } from './pages/EmployeesPage';
 import { ForceChangePasswordPage } from './pages/ForceChangePasswordPage';
+import { HistoryPage } from './pages/HistoryPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { MenuSettingsPage } from './pages/MenuSettingsPage';
+import { PosPage } from './pages/pos/PosPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { SessionsPage } from './pages/SessionsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
+import { TableSettingsPage } from './pages/TableSettingsPage';
 
 function OwnerOnly({ children }: { children: ReactNode }) {
   const me = useMe();
   return me.user.isOwner ? <>{children}</> : <NoAccess />;
 }
 
-function RequirePermission({ permission, children }: { permission: string; children: ReactNode }) {
+function RequirePermission({ permission, children }: { permission: string | readonly string[]; children: ReactNode }) {
   const me = useMe();
-  return can(me, permission) ? <>{children}</> : <NoAccess />;
+  const ok = typeof permission === 'string' ? can(me, permission) : canAny(me, permission);
+  return ok ? <>{children}</> : <NoAccess />;
 }
+
+const KASIR = ['pos.order.manage', 'pos.queue.check', 'pos.payment.take'] as const;
 
 function NoAccess() {
   return (
@@ -82,6 +91,12 @@ function AppRoutes() {
         <Route path="/sesi" element={<OwnerOnly><SessionsPage /></OwnerOnly>} />
         <Route path="/aktivitas" element={<RequirePermission permission="audit.view"><AuditPage /></RequirePermission>} />
         <Route path="/pengaturan" element={<OwnerOnly><SettingsPage /></OwnerOnly>} />
+        <Route path="/pengaturan/menu" element={<OwnerOnly><MenuSettingsPage /></OwnerOnly>} />
+        <Route path="/pengaturan/meja" element={<OwnerOnly><TableSettingsPage /></OwnerOnly>} />
+        <Route path="/perangkat" element={<OwnerOnly><DevicesPage /></OwnerOnly>} />
+        <Route path="/kasir" element={<RequirePermission permission={KASIR}><PosPage /></RequirePermission>} />
+        <Route path="/riwayat" element={<RequirePermission permission="pos.history.view"><HistoryPage /></RequirePermission>} />
+        <Route path="/laporan" element={<RequirePermission permission="pos.reports.view"><ReportsPage /></RequirePermission>} />
         <Route path="/akun" element={<AccountPage />} />
         <Route path="/setup" element={<Navigate to="/" replace />} />
         <Route path="/masuk" element={<Navigate to="/" replace />} />

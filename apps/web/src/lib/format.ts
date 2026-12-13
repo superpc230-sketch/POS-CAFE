@@ -57,3 +57,21 @@ export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts.at(-1)![0] : '')).toUpperCase();
 }
+
+export function formatTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  return new Intl.DateTimeFormat('id-ID', { timeZone: outletTimeZone, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+}
+
+/** Tanggal hari ini (YYYY-MM-DD) menurut zona waktu outlet. */
+export function outletToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: outletTimeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+/** "baru saja", "4 mnt", "1 jam 5 mnt" — untuk lama menunggu di antrean. */
+export function waitLabel(fromIso: string, nowMs: number): string {
+  const min = Math.max(0, Math.floor((nowMs - new Date(fromIso).getTime()) / 60000));
+  if (min < 1) return 'baru saja';
+  if (min < 60) return `${min} mnt`;
+  return `${Math.floor(min / 60)} jam ${min % 60} mnt`;
+}

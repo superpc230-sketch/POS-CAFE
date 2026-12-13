@@ -11,7 +11,9 @@ interface FormValue {
   taxEnabled: boolean;
   taxName: string;
   taxRate: string;
+  taxBase: 'AFTER_DISCOUNT' | 'BEFORE_DISCOUNT';
   paperWidthMm: 58 | 80;
+  receiptFooter: string;
 }
 
 const toForm = (s: SettingsResponse): FormValue => ({
@@ -20,7 +22,9 @@ const toForm = (s: SettingsResponse): FormValue => ({
   taxEnabled: s.tax.enabled,
   taxName: s.tax.name,
   taxRate: String(s.tax.ratePercent).replace('.', ','),
+  taxBase: s.tax.base,
   paperWidthMm: s.printer.paperWidthMm,
+  receiptFooter: s.printer.receiptFooter,
 });
 
 export function SettingsPage() {
@@ -48,8 +52,8 @@ function SettingsForm({ initial, onSaved }: { initial: SettingsResponse; onSaved
     const input = f.check(settingsUpdateSchema, {
       cafeName: v.cafeName,
       timezone: v.timezone,
-      tax: { enabled: v.taxEnabled, name: v.taxName, ratePercent: Number.isFinite(rate) ? rate : NaN },
-      printer: { paperWidthMm: v.paperWidthMm },
+      tax: { enabled: v.taxEnabled, name: v.taxName, ratePercent: Number.isFinite(rate) ? rate : NaN, base: v.taxBase },
+      printer: { paperWidthMm: v.paperWidthMm, receiptFooter: v.receiptFooter },
     });
     if (!input) return;
     setBusy(true);
@@ -69,7 +73,7 @@ function SettingsForm({ initial, onSaved }: { initial: SettingsResponse; onSaved
     <form className="settings" onSubmit={submit} noValidate>
       <Card title="Cafe">
         <div className="stack-lg">
-          <TextField label="Nama cafe" value={v.cafeName} onChange={(e) => setV({ ...v, cafeName: e.target.value })} error={f.fields.cafeName} hint="Tampil di aplikasi dan (nanti) di struk." />
+          <TextField label="Nama cafe" value={v.cafeName} onChange={(e) => setV({ ...v, cafeName: e.target.value })} error={f.fields.cafeName} hint="Tampil di aplikasi dan di bagian atas struk." />
           <SelectField
             label="Zona waktu"
             value={v.timezone}
@@ -90,7 +94,7 @@ function SettingsForm({ initial, onSaved }: { initial: SettingsResponse; onSaved
         <div className="stack-lg">
           <Checkbox
             label="Tambahkan pajak ke tagihan"
-            hint="Jika aktif, pajak dihitung dari subtotal dan dicetak terpisah di struk (mulai Fase 1)."
+            hint="Jika aktif, pajak ditambahkan ke tagihan baru dan dicetak terpisah di struk. Tagihan yang sudah dibuka tetap memakai pengaturan saat dibuka."
             checked={v.taxEnabled}
             onChange={(e) => setV({ ...v, taxEnabled: e.target.checked })}
           />
@@ -106,6 +110,16 @@ function SettingsForm({ initial, onSaved }: { initial: SettingsResponse; onSaved
               hint="Boleh 0. Maksimal 2 angka di belakang koma."
             />
           </div>
+          <SelectField
+            label="Pajak dihitung dari"
+            value={v.taxBase}
+            onChange={(e) => setV({ ...v, taxBase: e.target.value as FormValue['taxBase'] })}
+            disabled={!v.taxEnabled}
+            hint="Usulan awal: setelah diskon. Pastikan dengan konsultan pajak/Bapenda sebelum pajak diaktifkan."
+          >
+            <option value="AFTER_DISCOUNT">Harga setelah diskon</option>
+            <option value="BEFORE_DISCOUNT">Harga sebelum diskon</option>
+          </SelectField>
           <Alert tone="info">Tarif pajak tidak diisi otomatis oleh aplikasi. Isi sesuai ketentuan yang berlaku untuk cafe Anda bila sudah dikenai pajak.</Alert>
         </div>
       </Card>
@@ -122,6 +136,14 @@ function SettingsForm({ initial, onSaved }: { initial: SettingsResponse; onSaved
           </div>
           <span className="help">Ukuran tertulis di dus kertas atau di bawah printer. 58 mm lebih umum untuk printer kecil/Bluetooth.</span>
         </fieldset>
+        <TextField
+          label="Tulisan di bawah struk (opsional)"
+          value={v.receiptFooter}
+          maxLength={200}
+          onChange={(e) => setV({ ...v, receiptFooter: e.target.value })}
+          error={f.fields['printer.receiptFooter']}
+          hint="Contoh: Terima kasih! IG @namacafe. Maksimal 200 karakter."
+        />
       </Card>
 
       <div className="sticky-actions">

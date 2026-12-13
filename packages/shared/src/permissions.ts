@@ -45,6 +45,7 @@ export const PERMISSIONS = [
   { code: 'pos.qris.verify', module: 'pos', label: 'Tandai pembayaran QRIS sudah diterima (verifikasi manual)', phase: 1, defaultRoles: OPS },
   { code: 'pos.discount.give', module: 'pos', label: 'Beri diskon/promo', phase: 1, defaultRoles: OPS },
   { code: 'pos.history.view', module: 'pos', label: 'Lihat riwayat transaksi dan cetak ulang struk', phase: 1, defaultRoles: OPS },
+  { code: 'pos.reports.view', module: 'pos', label: 'Lihat dashboard penjualan dan laporan pembatalan', phase: 1, defaultRoles: [] },
 
   // Booking, karaoke, aset
   { code: 'booking.manage', module: 'booking', label: 'Buat/ubah booking Draft, catat DP, pindah tanggal', phase: 5, defaultRoles: OPS },

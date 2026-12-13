@@ -90,6 +90,78 @@ export function Checkbox({ label, hint, ...rest }: { label: ReactNode; hint?: Re
   );
 }
 
+/**
+ * Isian rupiah: hanya angka, tampil dengan titik ribuan (50.000).
+ * value = null berarti kosong. Tidak ada pembulatan apa pun.
+ */
+export function MoneyInput({
+  label,
+  error,
+  hint,
+  value,
+  onChange,
+  className = '',
+  ...rest
+}: FieldBase & { value: number | null; onChange: (v: number | null) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const id = useId();
+  return (
+    <div className={`field ${className}`}>
+      <label htmlFor={id}>{label}</label>
+      <div className={`money-input${error ? ' error' : ''}`}>
+        <span aria-hidden>Rp</span>
+        <input
+          id={id}
+          className="input"
+          inputMode="numeric"
+          autoComplete="off"
+          aria-invalid={error ? true : undefined}
+          value={value === null ? '' : value.toLocaleString('id-ID')}
+          onChange={(e) => {
+            const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+            onChange(digits === '' ? null : Number(digits));
+          }}
+          {...rest}
+        />
+      </div>
+      {hint && <span className="help">{hint}</span>}
+      {error && <span className="help error">{error}</span>}
+    </div>
+  );
+}
+
+/** Pilihan berupa tombol berdampingan (mis. Tunai | QRIS). */
+export function Segmented<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; label: ReactNode; disabled?: boolean }[];
+  onChange: (v: T) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={String(o.value)}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          aria-pressed={value === o.value}
+          disabled={disabled || o.disabled}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /* ---------- Pemberitahuan ---------- */
 type Tone = 'info' | 'success' | 'warning' | 'danger';
 const TONE_ICON: Record<Tone, IconName> = { info: 'info', success: 'check', warning: 'alert', danger: 'alert' };
@@ -158,7 +230,26 @@ export function EmptyState({ icon = 'info', title, children }: { icon?: IconName
 }
 
 /* ---------- Dialog ---------- */
-export function Modal({ open, title, onClose, children, footer, dismissable = true }: { open: boolean; title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; dismissable?: boolean }) {
+export function Modal({
+  open,
+  title,
+  onClose,
+  children,
+  footer,
+  dismissable = true,
+  size = 'md',
+  bodyClassName = '',
+}: {
+  open: boolean;
+  title: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+  dismissable?: boolean;
+  /** md = dialog biasa, lg = form lebar, xl = layar pilih menu. */
+  size?: 'md' | 'lg' | 'xl';
+  bodyClassName?: string;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -170,7 +261,7 @@ export function Modal({ open, title, onClose, children, footer, dismissable = tr
   return (
     <dialog
       ref={ref}
-      className="modal"
+      className={`modal modal-${size}`}
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
@@ -187,7 +278,7 @@ export function Modal({ open, title, onClose, children, footer, dismissable = tr
               </button>
             )}
           </div>
-          <div className="modal-body">{children}</div>
+          <div className={`modal-body ${bodyClassName}`}>{children}</div>
           {footer && <div className="modal-foot">{footer}</div>}
         </>
       )}

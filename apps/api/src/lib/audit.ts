@@ -33,10 +33,12 @@ function scrub(value: unknown): unknown {
 }
 
 export async function writeAudit(db: DbOrTx, req: FastifyRequest | null, entry: AuditEntry): Promise<void> {
-  const auth = req?.auth ?? null;
+  // Jika pelaku ditentukan berbeda dari pengguna yang sedang login (mis. percobaan PIN di tablet),
+  // jangan tempelkan identitas/sesi pengguna yang sedang login ke catatan ini.
+  const auth = entry.actorUserId !== undefined && entry.actorUserId !== req?.auth?.userId ? null : (req?.auth ?? null);
   await db.insert(auditLogs).values({
     id: newId(),
-    outletId: entry.outletId ?? auth?.outletId ?? null,
+    outletId: entry.outletId ?? auth?.outletId ?? req?.auth?.outletId ?? null,
     actorUserId: entry.actorUserId !== undefined ? entry.actorUserId : (auth?.userId ?? null),
     employeeId: auth?.employeeId ?? null,
     action: entry.action,
@@ -46,6 +48,7 @@ export async function writeAudit(db: DbOrTx, req: FastifyRequest | null, entry: 
     afterData: entry.after === undefined ? null : scrub(entry.after),
     reason: entry.reason ?? null,
     sessionId: auth?.sessionId ?? null,
+    deviceId: req?.device?.id ?? null,
     ip: req?.ip ?? null,
     source: 'ONLINE',
   });

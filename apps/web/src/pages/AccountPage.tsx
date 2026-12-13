@@ -3,6 +3,7 @@ import { PERMISSIONS, APPROVAL_SCOPES } from '@pos/shared';
 import { api } from '../lib/api';
 import { useMe } from '../lib/auth';
 import { ChangePasswordForm } from '../components/ChangePasswordForm';
+import { PinCard } from '../components/PinCard';
 import { SessionList } from '../components/SessionList';
 import { Badge, Card, LoadState, PageHeader, useLoad, useToast } from '../components/ui';
 
@@ -17,9 +18,12 @@ export function AccountPage() {
     <>
       <PageHeader title="Akun Saya" description={`@${me.user.username}`} />
       <div className="two-col">
-        <Card title="Ganti password">
-          <ChangePasswordForm username={me.user.username} onDone={() => { toast('Password diganti. Perangkat lain sudah dikeluarkan.'); sessions.reload(); }} />
-        </Card>
+        <div className="stack-lg">
+          <Card title="Ganti password">
+            <ChangePasswordForm username={me.user.username} onDone={() => { toast('Password diganti. Perangkat lain sudah dikeluarkan.'); sessions.reload(); }} />
+          </Card>
+          <PinCard />
+        </div>
         <div className="stack-lg">
           <Card title="Akses saya">
             {me.user.isOwner ? (

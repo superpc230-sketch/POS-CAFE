@@ -15,6 +15,20 @@
       "when": 1797144087725,
       "tag": "0001_audit_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797146759353,
+      "tag": "0002_pos",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797146763983,
+      "tag": "0003_pos_guards",
+      "breakpoints": true
     }
   ]
 }

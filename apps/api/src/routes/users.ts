@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { and, asc, count, eq, ne, sql } from 'drizzle-orm';
 import { createOwnerSchema, reasonSchema, setUserRolesSchema, type AccountSummary, type TemporaryCredentialResponse } from '@pos/shared';
 import type { Deps } from '../app';
-import { employees, users } from '../db/schema';
+import { employees, users, deviceUserPins } from '../db/schema';
 import { badRequest, conflict } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { newId } from '../lib/ids';
@@ -57,7 +57,9 @@ export const userRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
     await db.transaction(async (tx) => {
       await tx.update(users).set({ passwordHash, mustChangeCredential: true, updatedAt: new Date() }).where(eq(users.id, target.id));
       const revoked = await revokeUserSessions(tx, target.id, req.auth!.userId, 'CREDENTIAL_RESET');
-      await writeAudit(tx, req, { action: 'user.credential_reset', entityType: 'user', entityId: target.id, after: { sessionsRevoked: revoked } });
+      // PIN Quick Switch ikut dihapus: setelah reset, orang itu harus login password lalu membuat PIN baru.
+      const pins = await tx.delete(deviceUserPins).where(eq(deviceUserPins.userId, target.id)).returning({ deviceId: deviceUserPins.deviceId });
+      await writeAudit(tx, req, { action: 'user.credential_reset', entityType: 'user', entityId: target.id, after: { sessionsRevoked: revoked, pinsRemoved: pins.length } });
     });
     const roleMap = await roleIdsByUser(db, [target.id]);
     return { user: toAccountSummary(await getUserOr404(db, target.id), roleMap.get(target.id) ?? []), temporaryPassword };

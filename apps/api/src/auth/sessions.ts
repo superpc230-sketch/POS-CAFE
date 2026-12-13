@@ -106,6 +106,8 @@ export async function createSession(
   await db.insert(authSessions).values({
     id,
     userId,
+    // Sesi yang dibuat di Tablet POS bersama ditautkan ke perangkatnya (dicabut bila perangkat dicabut).
+    deviceId: req.device?.id ?? null,
     tokenHash: hashToken(token),
     ip: req.ip,
     userAgent: req.headers['user-agent']?.slice(0, 300) ?? null,

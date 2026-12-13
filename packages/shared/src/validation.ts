@@ -175,9 +175,16 @@ export const settingsUpdateSchema = z.object({
       .min(0, 'Minimal 0%.')
       .max(100, 'Maksimal 100%.')
       .refine((n) => Math.abs(Math.round(n * 100) - n * 100) < 1e-9, 'Maksimal 2 angka di belakang koma.'),
+    /**
+     * Pajak dihitung dari harga setelah atau sebelum diskon. Masih TBD 5 (diputuskan Owner saat pajak diaktifkan).
+     * Bawaan "setelah diskon" hanya usulan (PROPOSED).
+     */
+    base: z.enum(['AFTER_DISCOUNT', 'BEFORE_DISCOUNT']).default('AFTER_DISCOUNT'),
   }),
   printer: z.object({
     paperWidthMm: z.union([z.literal(58), z.literal(80)]),
+    /** Teks bebas di bawah struk (mis. alamat, Instagram). Opsional. */
+    receiptFooter: z.string().trim().max(200, 'Maksimal 200 karakter.').default(''),
   }),
 });
 export type SettingsUpdateInput = z.input<typeof settingsUpdateSchema>;

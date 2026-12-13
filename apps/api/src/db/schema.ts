@@ -1,6 +1,7 @@
 /**
- * Skema database Fase 0 (inti: outlet, akun, akses, sesi, perangkat, audit, pengaturan).
- * Rancangan lengkap: docs/analisis/04-erd-database.md §1.
+ * Skema database.
+ * - Fase 0 (inti: outlet, akun, akses, sesi, perangkat, audit, pengaturan): docs/analisis/04-erd-database.md §1.
+ * - Fase 1 (POS: meja, menu, tagihan, pesanan, pembayaran, Quick Switch PIN): §2 di dokumen yang sama.
  *
  * Aturan:
  * - ID = UUIDv7 dibuat di aplikasi.
@@ -9,6 +10,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   bigserial,
   boolean,
   check,
@@ -157,6 +159,7 @@ export const devices = pgTable(
     uniqueIndex('devices_one_offline_pos_uq')
       .on(t.outletId)
       .where(sql`${t.isOfflinePos} and ${t.revokedAt} is null`),
+    uniqueIndex('devices_token_uq').on(t.deviceTokenHash),
   ],
 );
 
@@ -231,4 +234,346 @@ export const appSettings = pgTable(
     updatedBy: uuid('updated_by'),
   },
   (t) => [primaryKey({ columns: [t.outletId, t.key] })],
+);
+
+// ===================================================================================
+// Fase 1 — POS online
+// Uang = bigint rupiah (mode number: aman sampai 9 kuadriliun). Persen = basis poin.
+// Data transaksi tidak pernah dihapus; trigger di migrasi 0003 menolak DELETE dan
+// perubahan pada transaksi yang sudah ditutup (Blueprint §1.4, keputusan Owner G11).
+// ===================================================================================
+
+const money = (name: string) => bigint(name, { mode: 'number' });
+
+export const floors = pgTable(
+  'floors',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('floors_name_uq').on(t.outletId, sql`lower(${t.name})`)],
+);
+
+/** Meja. Status "terisi" dihitung dari sesi terbuka; "dipesan" dari booking (Fase 5). */
+export const diningTables = pgTable(
+  'dining_tables',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    floorId: uuid('floor_id').notNull().references(() => floors.id),
+    code: text('code').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    /** Ditandai manual oleh staf (Blueprint §4.1: status cleaning tidak wajib otomatis). */
+    needsCleaning: boolean('needs_cleaning').notNull().default(false),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('dining_tables_code_uq').on(t.outletId, sql`lower(${t.code})`), index('dining_tables_floor_idx').on(t.floorId)],
+);
+
+export const menuCategories = pgTable(
+  'menu_categories',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    name: text('name').notNull(),
+    station: text('station', { enum: ['FOOD', 'DRINK'] }).notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('menu_categories_name_uq').on(t.outletId, sql`lower(${t.name})`),
+    check('menu_categories_station_check', sql`${t.station} in ('FOOD','DRINK')`),
+  ],
+);
+
+export const menuItems = pgTable(
+  'menu_items',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    categoryId: uuid('category_id').notNull().references(() => menuCategories.id),
+    name: text('name').notNull(),
+    station: text('station', { enum: ['FOOD', 'DRINK'] }).notNull(),
+    /** Harga jual saat ini, belum termasuk pajak (G3). Riwayat di menu_price_history. */
+    price: money('price').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('menu_items_name_uq').on(t.outletId, sql`lower(${t.name})`),
+    index('menu_items_category_idx').on(t.categoryId),
+    check('menu_items_station_check', sql`${t.station} in ('FOOD','DRINK')`),
+    check('menu_items_price_check', sql`${t.price} >= 0`),
+  ],
+);
+
+export const menuPriceHistory = pgTable(
+  'menu_price_history',
+  {
+    id: uuid('id').primaryKey(),
+    menuItemId: uuid('menu_item_id').notNull().references(() => menuItems.id),
+    price: money('price').notNull(),
+    effectiveFrom: ts('effective_from').notNull().defaultNow(),
+    changedBy: uuid('changed_by'),
+  },
+  (t) => [index('menu_price_history_item_idx').on(t.menuItemId, t.effectiveFrom)],
+);
+
+/** Nomor tagihan harian per outlet (mis. 261213-001). */
+export const billCounters = pgTable(
+  'bill_counters',
+  {
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    day: date('day', { mode: 'string' }).notNull(),
+    lastNo: integer('last_no').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.outletId, t.day] })],
+);
+
+/** Satu sesi = satu tagihan berjalan (meja atau takeaway). Blueprint §4.1, keputusan G9. */
+export const tableSessions = pgTable(
+  'table_sessions',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    billNo: text('bill_no').notNull(),
+    kind: text('kind', { enum: ['DINE_IN', 'TAKEAWAY'] }).notNull(),
+    tableId: uuid('table_id').references(() => diningTables.id),
+    customerName: text('customer_name'),
+    guestCount: integer('guest_count'),
+    status: text('status', { enum: ['OPEN', 'PAID', 'CANCELLED'] }).notNull().default('OPEN'),
+    openedBy: uuid('opened_by').references(() => users.id),
+    openedAt: ts('opened_at').notNull().defaultNow(),
+    closedBy: uuid('closed_by').references(() => users.id),
+    closedAt: ts('closed_at'),
+    cancelReason: text('cancel_reason'),
+    /** Salinan pengaturan pajak saat sesi dibuka, supaya perubahan pengaturan tidak mengubah tagihan berjalan. */
+    taxEnabled: boolean('tax_enabled').notNull(),
+    taxName: text('tax_name').notNull(),
+    taxBasisPoints: integer('tax_basis_points').notNull(),
+    taxBase: text('tax_base', { enum: ['AFTER_DISCOUNT', 'BEFORE_DISCOUNT'] }).notNull(),
+    /** Ringkasan yang selalu dihitung ulang server setiap ada perubahan (bukan dari tablet). */
+    subtotal: money('subtotal').notNull().default(0),
+    discountTotal: money('discount_total').notNull().default(0),
+    taxAmount: money('tax_amount').notNull().default(0),
+    total: money('total').notNull().default(0),
+    deviceId: uuid('device_id').references(() => devices.id),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('table_sessions_bill_no_uq').on(t.outletId, t.billNo),
+    uniqueIndex('table_sessions_one_open_per_table_uq').on(t.tableId).where(sql`${t.status} = 'OPEN'`),
+    index('table_sessions_status_idx').on(t.outletId, t.status),
+    index('table_sessions_closed_idx').on(t.outletId, t.closedAt),
+    check('table_sessions_kind_check', sql`${t.kind} in ('DINE_IN','TAKEAWAY')`),
+    check('table_sessions_status_check', sql`${t.status} in ('OPEN','PAID','CANCELLED')`),
+    check('table_sessions_table_check', sql`(${t.kind} = 'DINE_IN') = (${t.tableId} is not null)`),
+    check('table_sessions_tax_base_check', sql`${t.taxBase} in ('AFTER_DISCOUNT','BEFORE_DISCOUNT')`),
+    check('table_sessions_money_check', sql`${t.subtotal} >= 0 and ${t.discountTotal} >= 0 and ${t.taxAmount} >= 0 and ${t.total} >= 0`),
+  ],
+);
+
+export const tableSessionMoves = pgTable(
+  'table_session_moves',
+  {
+    id: uuid('id').primaryKey(),
+    sessionId: uuid('session_id').notNull().references(() => tableSessions.id),
+    fromTableId: uuid('from_table_id').references(() => diningTables.id),
+    toTableId: uuid('to_table_id').references(() => diningTables.id),
+    movedBy: uuid('moved_by').references(() => users.id),
+    movedAt: ts('moved_at').notNull().defaultNow(),
+  },
+  (t) => [index('table_session_moves_session_idx').on(t.sessionId)],
+);
+
+/** "Pesanan 1", "Pesanan 2 (tambahan)", ... — masing-masing punya waktu sendiri. */
+export const orderBatches = pgTable(
+  'order_batches',
+  {
+    id: uuid('id').primaryKey(),
+    sessionId: uuid('session_id').notNull().references(() => tableSessions.id),
+    batchNo: integer('batch_no').notNull(),
+    sentBy: uuid('sent_by').references(() => users.id),
+    sentAt: ts('sent_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('order_batches_no_uq').on(t.sessionId, t.batchNo)],
+);
+
+export const orderItems = pgTable(
+  'order_items',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    sessionId: uuid('session_id').notNull().references(() => tableSessions.id),
+    batchId: uuid('batch_id').notNull().references(() => orderBatches.id),
+    lineNo: integer('line_no').notNull(),
+    menuItemId: uuid('menu_item_id').notNull().references(() => menuItems.id),
+    /** Salinan nama & harga saat dipesan; perubahan menu tidak mengubah transaksi lama. */
+    nameSnapshot: text('name_snapshot').notNull(),
+    unitPriceSnapshot: money('unit_price_snapshot').notNull(),
+    qty: integer('qty').notNull(),
+    cancelledQty: integer('cancelled_qty').notNull().default(0),
+    station: text('station', { enum: ['FOOD', 'DRINK'] }).notNull(),
+    note: text('note'),
+    /** Nilai terakhir checklist antrean; riwayat lengkap di order_item_checks. */
+    isDone: boolean('is_done').notNull().default(false),
+    doneAt: ts('done_at'),
+    doneBy: uuid('done_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('order_items_session_idx').on(t.sessionId),
+    index('order_items_batch_idx').on(t.batchId, t.lineNo),
+    check('order_items_qty_check', sql`${t.qty} > 0 and ${t.cancelledQty} >= 0 and ${t.cancelledQty} <= ${t.qty}`),
+    check('order_items_price_check', sql`${t.unitPriceSnapshot} >= 0`),
+    check('order_items_station_check', sql`${t.station} in ('FOOD','DRINK')`),
+  ],
+);
+
+export const orderItemChecks = pgTable(
+  'order_item_checks',
+  {
+    id: uuid('id').primaryKey(),
+    orderItemId: uuid('order_item_id').notNull().references(() => orderItems.id),
+    checked: boolean('checked').notNull(),
+    actorUserId: uuid('actor_user_id').references(() => users.id),
+    at: ts('at').notNull().defaultNow(),
+  },
+  (t) => [index('order_item_checks_item_idx').on(t.orderItemId)],
+);
+
+export const itemCancellations = pgTable(
+  'item_cancellations',
+  {
+    id: uuid('id').primaryKey(),
+    orderItemId: uuid('order_item_id').notNull().references(() => orderItems.id),
+    sessionId: uuid('session_id').notNull().references(() => tableSessions.id),
+    qty: integer('qty').notNull(),
+    reasonCode: text('reason_code').notNull(),
+    note: text('note'),
+    /** Item sudah dicentang selesai saat dibatalkan → masuk laporan pengecualian Owner. */
+    wasDone: boolean('was_done').notNull(),
+    valueSnapshot: money('value_snapshot').notNull(),
+    cancelledBy: uuid('cancelled_by').references(() => users.id),
+    at: ts('at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('item_cancellations_session_idx').on(t.sessionId),
+    index('item_cancellations_at_idx').on(t.at),
+    check('item_cancellations_qty_check', sql`${t.qty} > 0`),
+    check(
+      'item_cancellations_reason_check',
+      sql`${t.reasonCode} in ('SALAH_INPUT','BERUBAH_PIKIRAN','STOK_HABIS','TERLALU_LAMA','KESALAHAN_OPERASIONAL','LAINNYA')`,
+    ),
+    check('item_cancellations_note_check', sql`${t.reasonCode} <> 'LAINNYA' or coalesce(length(trim(${t.note})), 0) > 0`),
+  ],
+);
+
+/** Diskon/promo (G8: kasir boleh; bentuk K9 belum final → persen & nominal, per item & per tagihan). */
+export const billDiscounts = pgTable(
+  'bill_discounts',
+  {
+    id: uuid('id').primaryKey(),
+    sessionId: uuid('session_id').notNull().references(() => tableSessions.id),
+    orderItemId: uuid('order_item_id').references(() => orderItems.id),
+    kind: text('kind', { enum: ['PERCENT', 'AMOUNT'] }).notNull(),
+    /** PERCENT: basis poin (1% = 100). AMOUNT: rupiah. */
+    value: money('value').notNull(),
+    reason: text('reason').notNull(),
+    status: text('status', { enum: ['ACTIVE', 'REMOVED'] }).notNull().default('ACTIVE'),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    removedBy: uuid('removed_by').references(() => users.id),
+    removedAt: ts('removed_at'),
+    removeReason: text('remove_reason'),
+  },
+  (t) => [
+    index('bill_discounts_session_idx').on(t.sessionId),
+    uniqueIndex('bill_discounts_one_bill_uq').on(t.sessionId).where(sql`${t.orderItemId} is null and ${t.status} = 'ACTIVE'`),
+    uniqueIndex('bill_discounts_one_item_uq').on(t.orderItemId).where(sql`${t.orderItemId} is not null and ${t.status} = 'ACTIVE'`),
+    check('bill_discounts_kind_check', sql`${t.kind} in ('PERCENT','AMOUNT')`),
+    check('bill_discounts_value_check', sql`${t.value} > 0 and (${t.kind} <> 'PERCENT' or ${t.value} <= 10000)`),
+    check('bill_discounts_status_check', sql`${t.status} in ('ACTIVE','REMOVED')`),
+  ],
+);
+
+/** Pembayaran. Lunas hanya jika yang TERVERIFIKASI = total (Blueprint §4.4, C5). */
+export const payments = pgTable(
+  'payments',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    sessionId: uuid('session_id').notNull().references(() => tableSessions.id),
+    method: text('method', { enum: ['CASH', 'QRIS'] }).notNull(),
+    amount: money('amount').notNull(),
+    cashReceived: money('cash_received'),
+    changeGiven: money('change_given'),
+    status: text('status', { enum: ['PENDING_VERIFICATION', 'VERIFIED', 'CANCELLED'] }).notNull(),
+    reference: text('reference'),
+    recordedBy: uuid('recorded_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    verifiedBy: uuid('verified_by').references(() => users.id),
+    verifiedAt: ts('verified_at'),
+    cancelledBy: uuid('cancelled_by').references(() => users.id),
+    cancelledAt: ts('cancelled_at'),
+    cancelReason: text('cancel_reason'),
+  },
+  (t) => [
+    index('payments_session_idx').on(t.sessionId),
+    index('payments_created_idx').on(t.outletId, t.createdAt),
+    check('payments_method_check', sql`${t.method} in ('CASH','QRIS')`),
+    check('payments_status_check', sql`${t.status} in ('PENDING_VERIFICATION','VERIFIED','CANCELLED')`),
+    check('payments_amount_check', sql`${t.amount} > 0`),
+    check(
+      'payments_cash_check',
+      sql`(${t.method} = 'CASH' and ${t.cashReceived} >= ${t.amount} and ${t.changeGiven} = ${t.cashReceived} - ${t.amount}) or (${t.method} = 'QRIS' and ${t.cashReceived} is null and ${t.changeGiven} is null)`,
+    ),
+    check('payments_verified_check', sql`${t.status} <> 'VERIFIED' or ${t.verifiedAt} is not null`),
+  ],
+);
+
+export const receiptPrints = pgTable(
+  'receipt_prints',
+  {
+    id: uuid('id').primaryKey(),
+    sessionId: uuid('session_id').notNull().references(() => tableSessions.id),
+    /** BILL = tagihan sementara (belum lunas), RECEIPT = struk lunas. */
+    kind: text('kind', { enum: ['BILL', 'RECEIPT'] }).notNull(),
+    isReprint: boolean('is_reprint').notNull(),
+    printedBy: uuid('printed_by').references(() => users.id),
+    printedAt: ts('printed_at').notNull().defaultNow(),
+  },
+  (t) => [index('receipt_prints_session_idx').on(t.sessionId), check('receipt_prints_kind_check', sql`${t.kind} in ('BILL','RECEIPT')`)],
+);
+
+/** PIN Quick Switch per orang per Tablet POS bersama (§2.3, doc 05). Disimpan sebagai hash Argon2id. */
+export const deviceUserPins = pgTable(
+  'device_user_pins',
+  {
+    deviceId: uuid('device_id').notNull().references(() => devices.id),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    pinHash: text('pin_hash').notNull(),
+    failedAttempts: integer('failed_attempts').notNull().default(0),
+    lockLevel: integer('lock_level').notNull().default(0),
+    lockedUntil: ts('locked_until'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    lastUsedAt: ts('last_used_at'),
+  },
+  (t) => [primaryKey({ columns: [t.deviceId, t.userId] })],
 );

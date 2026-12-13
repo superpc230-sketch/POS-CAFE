@@ -16,8 +16,8 @@ export const settingsRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
     await db.transaction(async (tx) => {
       const before = await readSettings(tx, outletId);
       await tx.update(outlets).set({ name: input.cafeName, timezone: input.timezone, updatedAt: new Date() }).where(eq(outlets.id, outletId));
-      const tax: TaxSetting = { enabled: input.tax.enabled, name: input.tax.name, rateBasisPoints: Math.round(input.tax.ratePercent * 100) };
-      const printer: PrinterSetting = { paperWidthMm: input.printer.paperWidthMm };
+      const tax: TaxSetting = { enabled: input.tax.enabled, name: input.tax.name, rateBasisPoints: Math.round(input.tax.ratePercent * 100), base: input.tax.base };
+      const printer: PrinterSetting = { paperWidthMm: input.printer.paperWidthMm, receiptFooter: input.printer.receiptFooter };
       await writeSetting(tx, outletId, 'tax', tax, req.auth!.userId);
       await writeSetting(tx, outletId, 'printer', printer, req.auth!.userId);
       await writeAudit(tx, req, { action: 'settings.updated', entityType: 'settings', entityId: outletId, before, after: input });

@@ -6,7 +6,9 @@ import fastifyStatic from '@fastify/static';
 import type { AppConfig } from './config';
 import type { Db } from './db/client';
 import { AppError, forbidden, unauthorized } from './lib/errors';
+import { pgError } from './lib/pos';
 import { loadAuthContext, SESSION_COOKIE } from './auth/sessions';
+import { DEVICE_COOKIE, loadDevice } from './auth/devices';
 import { healthRoutes } from './routes/health';
 import { setupRoutes } from './routes/setup';
 import { authRoutes } from './routes/auth';
@@ -17,6 +19,10 @@ import { roleRoutes } from './routes/roles';
 import { approvalRoutes } from './routes/approvals';
 import { auditRoutes } from './routes/audit';
 import { settingsRoutes } from './routes/settings';
+import { posMasterRoutes } from './routes/pos-master';
+import { posOrderRoutes } from './routes/pos-orders';
+import { posReportRoutes } from './routes/pos-reports';
+import { deviceRoutes } from './routes/devices';
 
 export type Access = 'public' | 'user' | 'owner';
 
@@ -26,6 +32,8 @@ declare module 'fastify' {
     access?: Access;
     /** Izin yang wajib dimiliki (Owner selalu lolos). */
     permission?: string;
+    /** Cukup salah satu dari izin ini (Owner selalu lolos). */
+    anyPermission?: readonly string[];
     /** Boleh dipanggil walau pengguna masih wajib ganti password. */
     allowMustChange?: boolean;
   }
@@ -63,6 +71,7 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
 
   await app.register(cookie);
   app.decorateRequest('auth', null);
+  app.decorateRequest('device', null);
 
   app.addHook('onSend', async (_req, reply, payload) => {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) reply.header(k, v);
@@ -88,6 +97,8 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
 
     const token = req.cookies[SESSION_COOKIE];
     req.auth = token ? await loadAuthContext(deps.db, token) : null;
+    const deviceToken = req.cookies[DEVICE_COOKIE];
+    req.device = deviceToken ? await loadDevice(deps.db, deviceToken) : null;
 
     const cfg = req.routeOptions.config;
     const access: Access = cfg.access ?? 'user';
@@ -98,6 +109,7 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
     }
     if (access === 'owner' && !req.auth.isOwner) throw forbidden('Hanya Owner yang dapat melakukan aksi ini.');
     if (cfg.permission && !req.auth.isOwner && !req.auth.permissions.has(cfg.permission)) throw forbidden();
+    if (cfg.anyPermission && !req.auth.isOwner && !cfg.anyPermission.some((p) => req.auth!.permissions.has(p))) throw forbidden();
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -105,6 +117,11 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
       return reply.status(err.status).send({ error: { code: err.code, message: err.message, fields: err.fields } });
     }
     const e = err as { statusCode?: number; code?: string; message: string };
+    // Ditolak oleh penjaga database (trigger): transaksi tertutup / data tidak boleh dihapus.
+    if (pgError(err)?.code === '42501') {
+      req.log.warn({ err }, 'ditolak penjaga database');
+      return reply.status(409).send({ error: { code: 'TRANSACTION_LOCKED', message: 'Transaksi ini sudah ditutup dan tidak bisa diubah.' } });
+    }
     if (e.statusCode === 415) {
       return reply.status(415).send({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Format data harus JSON.' } });
     }
@@ -127,6 +144,10 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
       await api.register(approvalRoutes, deps);
       await api.register(auditRoutes, deps);
       await api.register(settingsRoutes, deps);
+      await api.register(posMasterRoutes, deps);
+      await api.register(posOrderRoutes, deps);
+      await api.register(posReportRoutes, deps);
+      await api.register(deviceRoutes, deps);
     },
     { prefix: '/api' },
   );
