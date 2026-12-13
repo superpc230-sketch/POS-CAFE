@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { cashChange, type PaymentMethod, type PaymentView, type SessionDetail } from '@pos/shared';
-import { api, ApiError, errorMessage } from '../../lib/api';
+import { ApiError, errorMessage } from '../../lib/api';
+import { usePosActions } from './actions';
+import { useTabletStatus } from '../../lib/auth';
 import { newClientId } from '../../lib/ids';
 import { Icon } from '../../components/icons';
 import { Alert, Button, Modal, MoneyInput, Segmented, TextField } from '../../components/ui';
@@ -45,13 +47,17 @@ export function PaymentDialog({
   const [cancelTarget, setCancelTarget] = useState<PaymentView | null>(null);
   const [afterBusy, setAfterBusy] = useState<'print' | 'clean' | null>(null);
   const [cleaned, setCleaned] = useState(false);
+  const actions = usePosActions();
+  // QRIS butuh internet: uangnya harus dicek di aplikasi merchant (Blueprint §1.3).
+  const tablet = useTabletStatus();
+  const qrisOk = !tablet || tablet.online;
 
   const remaining = d.payment.remaining;
   const pending = d.payments.filter((p) => p.status === 'PENDING_VERIFICATION');
   const pay = amount ?? 0;
   const cc = method === 'CASH' && cash !== null ? cashChange(pay, cash) : null;
   const overpay = pay > remaining;
-  const canSubmit = pay > 0 && !overpay && (method === 'QRIS' || (cash !== null && cash >= pay));
+  const canSubmit = pay > 0 && !overpay && (method === 'QRIS' ? qrisOk : cash !== null && cash >= pay);
 
   function resetForm(next: SessionDetail) {
     setPaymentId(newClientId());
@@ -65,7 +71,7 @@ export function PaymentDialog({
     setError(null);
     setBusy(true);
     try {
-      const next = await api.post<SessionDetail>(`/pos/sessions/${d.id}/payments`, {
+      const next = await actions.addPayment(d.id, {
         id: paymentId,
         method,
         amount: pay,
@@ -84,7 +90,7 @@ export function PaymentDialog({
       } else {
         setError(errorMessage(err));
         if (err instanceof ApiError && (err.code === 'TOTAL_CHANGED' || err.code === 'SESSION_CLOSED')) {
-          const fresh = await api.get<SessionDetail>(`/pos/sessions/${d.id}`).catch(() => null);
+          const fresh = await actions.getSession(d.id).catch(() => null);
           if (fresh) {
             onChange(fresh);
             resetForm(fresh);
@@ -100,7 +106,7 @@ export function PaymentDialog({
     setError(null);
     setBusy(true);
     try {
-      onChange(await api.post<SessionDetail>(`/pos/payments/${p.id}/verify`, {}));
+      onChange(await actions.verifyPayment(d.id, p.id));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -219,7 +225,7 @@ export function PaymentDialog({
                 </span>
                 <span className="row">
                   {perms.verify ? (
-                    <Button variant="primary" icon="check" busy={busy} onClick={() => void verify(p)}>
+                    <Button variant="primary" icon="check" busy={busy} disabled={!qrisOk} title={qrisOk ? undefined : 'Butuh internet'} onClick={() => void verify(p)}>
                       Sudah masuk
                     </Button>
                   ) : (
@@ -246,9 +252,10 @@ export function PaymentDialog({
               disabled={busy || uncertain}
               options={[
                 { value: 'CASH', label: 'Tunai' },
-                { value: 'QRIS', label: 'QRIS' },
+                { value: 'QRIS', label: qrisOk ? 'QRIS' : 'QRIS (perlu internet)', disabled: !qrisOk },
               ]}
             />
+            {!qrisOk && method === 'CASH' && <p className="small muted">Internet mati: QRIS tidak bisa dipakai. Terima tunai, atau tunggu internet kembali.</p>}
             <MoneyInput
               label="Nominal yang dibayar dengan metode ini"
               value={amount}
@@ -303,7 +310,7 @@ export function PaymentDialog({
         confirmLabel="Batalkan pembayaran"
         onConfirm={async (reason) => {
           if (!cancelTarget) return;
-          const next = await api.post<SessionDetail>(`/pos/payments/${cancelTarget.id}/cancel`, { reason });
+          const next = await actions.cancelPayment(d.id, cancelTarget.id, reason);
           onChange(next);
           resetForm(next);
         }}

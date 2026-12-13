@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { orderBatchSchema, type MenuItemRow, type MenuResponse, type SessionDetail, type Station } from '@pos/shared';
-import { api, ApiError, errorMessage } from '../../lib/api';
+import { ApiError, errorMessage } from '../../lib/api';
+import { usePosActions } from './actions';
 import { newClientId } from '../../lib/ids';
 import { Icon } from '../../components/icons';
 import { Alert, Button, ConfirmDialog, EmptyState, LoadState, Modal, Segmented, TextField } from '../../components/ui';
@@ -50,6 +51,7 @@ export function OrderDialog({
   const [error, setError] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const [askDiscard, setAskDiscard] = useState(false);
+  const actions = usePosActions();
 
   const categories = menu.data?.categories ?? [];
   const items = useMemo(() => {
@@ -83,7 +85,7 @@ export function OrderDialog({
     try {
       let sid = sessionId;
       if (!sid && target.sessionId === null) {
-        const opened = await api.post<SessionDetail>('/pos/sessions', {
+        const opened = await actions.openSession({
           id: openId,
           kind: target.kind,
           tableId: target.kind === 'DINE_IN' ? target.tableId : null,
@@ -93,7 +95,7 @@ export function OrderDialog({
         sid = opened.id;
         setSessionId(sid);
       }
-      const d = await api.post<SessionDetail>(`/pos/sessions/${sid}/batches`, payload);
+      const d = await actions.sendBatch(sid!, { id: payload.id, items: payload.items });
       onSent(d);
     } catch (err) {
       if (err instanceof ApiError && err.isNetwork) {

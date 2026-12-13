@@ -617,18 +617,24 @@ function summarize(type: string, p: Record<string, unknown>, tables: Map<string,
 export async function listIssues(
   db: DbOrTx,
   outletId: string,
-  filter: { state: 'open' | 'resolved'; deviceId?: string; limit?: number },
+  filter: { state: 'open' | 'resolved' | 'notes'; deviceId?: string; limit?: number },
 ): Promise<SyncIssueRow[]> {
   const conds = [eq(posSyncEvents.outletId, outletId)];
   if (filter.deviceId) conds.push(eq(posSyncEvents.deviceId, filter.deviceId));
   if (filter.state === 'open') conds.push(inArray(posSyncEvents.status, [...OPEN_STATUSES]));
+  else if (filter.state === 'notes')
+    // Diterima otomatis tapi dengan catatan (mis. harga berubah selama offline, jam tablet salah).
+    conds.push(sql`${posSyncEvents.status} = 'APPLIED' and ${posSyncEvents.resolvedAt} is null and jsonb_array_length(${posSyncEvents.warnings}) > 0 and ${posSyncEvents.receivedAt} > now() - interval '30 days'`);
   else conds.push(sql`${posSyncEvents.resolvedAt} is not null and ${posSyncEvents.resolvedAt} > now() - interval '30 days'`);
   const rows = await db
     .select({ e: posSyncEvents, deviceName: devices.name })
     .from(posSyncEvents)
     .innerJoin(devices, eq(devices.id, posSyncEvents.deviceId))
     .where(and(...conds))
-    .orderBy(filter.state === 'open' ? asc(posSyncEvents.receivedAt) : desc(posSyncEvents.resolvedAt), asc(posSyncEvents.seq))
+    .orderBy(
+      filter.state === 'open' ? asc(posSyncEvents.receivedAt) : filter.state === 'notes' ? desc(posSyncEvents.receivedAt) : desc(posSyncEvents.resolvedAt),
+      asc(posSyncEvents.seq),
+    )
     .limit(filter.limit ?? 200);
   if (rows.length === 0) return [];
 

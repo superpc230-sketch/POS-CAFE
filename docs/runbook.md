@@ -229,10 +229,11 @@ Langkah berikutnya di aplikasi:
 2. Ketuk menu **⋮** → **Instal aplikasi** (atau **Tambahkan ke layar utama**).
 3. Ikon **Cafe POS** muncul di layar utama dan terbuka layar penuh seperti aplikasi biasa.
 
-Penting untuk tablet kasir (makin penting mulai Fase 2, saat kasir bisa bekerja tanpa internet):
+Penting untuk tablet kasir (terutama Tablet POS offline, yang menyimpan transaksi saat internet mati):
 
 - **Jangan menghapus data browser/Chrome** di tablet kasir.
-- Saat ada pemberitahuan "Versi baru aplikasi tersedia", tekan **Muat ulang** ketika sedang tidak melayani pelanggan.
+- Saat ada pemberitahuan "Versi baru aplikasi tersedia", tekan **Muat ulang** ketika sedang tidak melayani pelanggan. Antrean yang belum terkirim tetap aman setelah muat ulang.
+- Aktifkan **kunci layar** Android (PIN/pola) dan biarkan enkripsi perangkat menyala.
 
 ### 6.1 Menyiapkan kasir pertama kali (Fase 1)
 
@@ -262,7 +263,46 @@ Penting untuk tablet kasir (makin penting mulai Fase 2, saat kasir bisa bekerja 
 - **QRIS**: catat dulu, lalu tekan **Sudah masuk** hanya bila uangnya sudah terlihat di aplikasi merchant/mutasi. Sebelum itu tagihan belum lunas.
 - **Batal item** dan **diskon** wajib alasan; semuanya masuk catatan aktivitas, dan pembatalan muncul di **Laporan Penjualan → Laporan pembatalan item** (yang dibatalkan setelah selesai dibuat diberi tanda).
 - **Tagihan lunas tidak bisa diubah** (G11). Data transaksi tidak bisa dihapus, termasuk lewat database langsung.
-- Bila muncul "Data belum diperbarui" atau "Offline", **jangan menerima pembayaran dulu**; tunggu tersambung. Bila koneksi putus tepat saat mengirim, tekan **Kirim ulang**: aman, tidak akan tercatat dua kali. Kasir offline penuh hadir di Fase 2.
+- Di **perangkat selain Tablet POS offline** (HP, laptop, tablet kedua): bila muncul "Data belum diperbarui" atau "Offline", **jangan menerima pembayaran dulu**; tunggu tersambung. Bila koneksi putus tepat saat mengirim, tekan **Kirim ulang**: aman, tidak akan tercatat dua kali.
+- Di **Tablet POS offline**: kasir tetap bisa bekerja saat internet mati (lihat 6.5).
+
+### 6.5 Tablet POS offline (Fase 2): kasir saat internet mati
+
+**Siapa yang bisa offline.** Hanya **satu** tablet per cafe: **Tablet POS offline**. Tablet pertama yang didaftarkan otomatis menjadi Tablet POS offline (bertanda di menu **Tablet POS**). Tablet lain, HP, dan laptop tetap butuh internet.
+
+**Persiapan (saat internet menyala), sekali per karyawan:**
+
+1. Di Tablet POS offline, karyawan masuk lalu membuat PIN (**Akun Saya → PIN tablet POS**), kemudian **Ganti pengguna** dan masuk sekali dengan PIN itu.
+2. Sesudah itu namanya muncul di layar masuk saat internet mati. Karyawan yang belum pernah masuk dengan PIN di tablet itu **tidak bisa** masuk saat offline.
+3. **Owner tidak memakai PIN**, jadi Owner hanya bisa bekerja offline bila sudah masuk sebelum internet mati dan tab aplikasi tidak ditutup.
+4. Buka layar **Kasir** sebentar saat online supaya menu, meja, dan tagihan terbaru tersimpan di tablet.
+
+**Saat internet mati:**
+
+- Di pojok kanan atas muncul tanda **Offline** dan angka antrean (aksi yang menunggu dikirim). Ketuk tanda itu untuk rincian: antrean, sinkron terakhir, gangguan terakhir.
+- Yang bisa: buka meja/takeaway, kirim pesanan, centang antrean dapur/bar, batal item, diskon, **bayar tunai**, cetak tagihan/struk, pindah meja.
+- Yang tidak bisa: **QRIS** (pilihannya nonaktif; terima tunai atau tunggu internet), mengubah menu/harga/meja, membuat akun, melihat Riwayat/Laporan. Halaman selain Kasir terbuka lagi setelah tersambung.
+- Nomor tagihan dari tablet memakai huruf tablet, misalnya `261213-A004`.
+- Refresh atau aplikasi tertutup **tidak** menghapus antrean. Bila aplikasi dibuka lagi tanpa internet, pilih nama lalu masukkan PIN. PIN salah 5× → terkunci 5 menit di tablet itu.
+- **Jangan** menghapus data Chrome, mencopot aplikasi, atau mereset tablet selama angka antrean belum 0.
+
+**Saat internet kembali:** antrean terkirim otomatis (tidak perlu menekan apa pun). Angka antrean turun ke 0 dan tanda kembali **Online**. Kiriman ulang aman; transaksi tidak tercatat dua kali.
+
+**Bila ada masalah sinkron** (tanda segitiga di penanda sinkron, atau peringatan di Beranda Owner):
+
+1. Owner → menu **Sinkron Tablet** → **Perlu dicek**. Setiap kartu menjelaskan aksi, kasir, waktu, dan masalahnya. Server **tidak pernah** menimpa data diam-diam.
+2. Pilihan:
+   - **Kirim ulang**: setelah penyebabnya diperbaiki (mis. tagihan lain di meja itu sudah ditutup).
+   - **Terapkan paksa**: hanya untuk total berbeda, harga tidak dikenal, nomor tagihan terpakai, atau akun nonaktif, dan hanya bila aksinya memang terjadi di cafe.
+   - **Buang**: alasan wajib. Bisa ikut membuang aksi berikutnya yang tertahan. Event tetap tersimpan (tidak dihapus) beserta alasannya.
+3. Tab **Diterima dengan catatan** menampilkan aksi yang sudah diterapkan tapi perlu diketahui Owner, misalnya harga berubah selama offline atau jam tablet salah.
+4. Semua keputusan tercatat di **Catatan Aktivitas**. Owner bisa memberi wewenang ini ke orang lain lewat **Hak Akses → wewenang "Selesaikan konflik sinkronisasi tablet"**.
+
+**Memindahkan peran offline ke tablet lain** (tablet lama rusak/diganti): Owner → **Tablet POS** → di baris tablet baru tekan **Jadikan Tablet POS offline**. Tablet lama berhenti bisa offline, tapi **sisa antreannya tetap dikirim** begitu tablet lama tersambung internet, jadi jangan reset tablet lama sebelum antreannya 0. Ulangi langkah persiapan PIN di tablet baru.
+
+**Tablet hilang:** Owner → **Tablet POS** → **Cabut**. Semua kiriman dari tablet itu ditolak dan kuncinya dihapus. Transaksi yang belum terkirim dari tablet yang hilang tidak bisa dipulihkan; uang tunai di laci tetap jadi pegangan saat menghitung kas.
+
+**Memantau:** menu **Tablet POS** dan **Laporan Penjualan → Sinkron Tablet POS** menampilkan sinkron terakhir, antrean, dan masalah tiap tablet. Bila tablet masih punya antrean atau masalah, laporan diberi tanda "mungkin belum lengkap".
 
 ---
 
@@ -384,7 +424,7 @@ Yang dilakukan skrip ini:
 3. Membangun versi baru.
 4. Menjalankan versi baru. Perubahan struktur database (migrasi) berjalan otomatis dan berversi; data lama tidak ditimpa.
 
-Pilih waktu sepi (misalnya setelah tutup). Mulai Fase 2, pastikan juga tablet kasir sudah tersinkron (tidak ada transaksi yang menunggu dikirim) sebelum update.
+Pilih waktu sepi (misalnya setelah tutup). Pastikan juga Tablet POS offline sudah tersinkron sebelum update: di menu **Tablet POS** tidak ada "aksi belum terkirim" dan di **Sinkron Tablet** tidak ada yang perlu dicek.
 
 ---
 
@@ -459,6 +499,7 @@ Karyawan yang lupa password cukup meminta Owner menekan **Reset password** di ha
 | Harian | Aplikasi bisa dibuka | `https://pos.namacafe.com/api/health` menampilkan `"ok":true` |
 | Mingguan | Backup terakhir berhasil | `docker compose logs backup --tail 30` |
 | Mingguan | Siapa saja yang login | Aplikasi → **Sesi Login**; cabut perangkat yang tidak dikenal |
+| Harian | Sinkron tablet | Beranda Owner tanpa peringatan "aksi tablet perlu dicek"; menu **Tablet POS**: sinkron terakhir baru dan antrean 0 |
 | Bulanan | Uji restore | `docker compose run --rm backup restore-check.sh` |
 | Bulanan | Ruang disk VPS | `df -h /` (sisakan minimal 20% kosong) |
 | Bulanan | Update keamanan server | Otomatis (bagian 3.1); restart VPS di waktu sepi jika diminta: `sudo reboot` |
@@ -478,5 +519,5 @@ docker compose logs app --tail 100
 - ❌ **Jangan** mengirim isi `.env`, password, atau password sementara lewat grup chat atau email.
 - ❌ **Jangan** mengubah data langsung di database. Semua perubahan lewat aplikasi agar tercatat di Catatan Aktivitas.
 - ❌ **Jangan** memasang update langsung di produksi tanpa mencobanya di staging.
-- ❌ **Jangan** menghapus data browser di tablet kasir.
+- ❌ **Jangan** menghapus data browser di tablet kasir, terutama Tablet POS offline yang masih punya antrean.
 - ✅ **Simpan** salinan `.env` (terutama `RESTIC_PASSWORD`) di password manager Owner.

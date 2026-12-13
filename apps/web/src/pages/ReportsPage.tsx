@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { cancelReasonLabel, paymentMethodLabel, type CancellationReportRow, type DashboardResponse } from '@pos/shared';
 import { api } from '../lib/api';
+import { canResolveSync, useMe } from '../lib/auth';
 import { formatDate, formatDateTime, outletToday } from '../lib/format';
-import { Badge, Card, EmptyState, LoadState, PageHeader, TextField, useLoad } from '../components/ui';
+import { Alert, Badge, Card, EmptyState, LoadState, PageHeader, TextField, useLoad } from '../components/ui';
 import { rp } from './pos/common';
 
 const STATION_LABEL = { FOOD: 'Makanan', DRINK: 'Minuman' } as const;
@@ -21,6 +23,45 @@ function MeterRow({ name, value, max, figure, sub }: { name: string; value: numb
         {sub && <small>{sub}</small>}
       </span>
     </li>
+  );
+}
+
+/** Status Tablet POS: laporan bisa belum lengkap bila tablet masih menyimpan antrean atau ada konflik. */
+function TabletsCard({ tablets }: { tablets: DashboardResponse['tablets'] }) {
+  const me = useMe();
+  const resolver = canResolveSync(me);
+  if (tablets.length === 0) return null;
+  const incomplete = tablets.some((t) => (t.pendingCount ?? 0) > 0 || t.openIssues > 0);
+  return (
+    <Card title="Sinkron Tablet POS" description="Transaksi dari tablet masuk ke laporan setelah terkirim ke server.">
+      <div className="stack">
+        {incomplete && <Alert tone="warning">Laporan mungkin belum lengkap: masih ada aksi tablet yang belum terkirim atau perlu dicek.</Alert>}
+        <ul className="list">
+          {tablets.map((t) => (
+            <li key={t.id} className="list-row">
+              <span className="list-main">
+                <strong>
+                  {t.name} {t.isOfflinePos && <Badge tone="success">Tablet POS offline</Badge>}
+                </strong>
+                <span className="small muted">
+                  {t.lastSyncAt ? `Sinkron terakhir ${formatDateTime(t.lastSyncAt)}` : 'Belum pernah sinkron'}
+                  {t.pendingCount ? ` · ${t.pendingCount} aksi belum terkirim` : ''}
+                  {t.lastError ? ` · gangguan: ${t.lastError}` : ''}
+                </span>
+              </span>
+              {t.openIssues > 0 &&
+                (resolver ? (
+                  <Link to="/sinkron">
+                    <Badge tone="danger">{t.openIssues} perlu dicek</Badge>
+                  </Link>
+                ) : (
+                  <Badge tone="danger">{t.openIssues} perlu dicek Owner</Badge>
+                ))}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Card>
   );
 }
 
@@ -73,6 +114,8 @@ export function ReportsPage() {
               </span>
             </div>
           </section>
+
+          <TabletsCard tablets={d.tablets} />
 
           <div className="two-col">
             <Card title="Per metode bayar" description="Pembayaran yang sudah diterima pada tagihan lunas.">

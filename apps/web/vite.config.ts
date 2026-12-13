@@ -33,8 +33,9 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/index.html',
-        // Data dari server (/api) tidak disimpan oleh service worker.
-        // Penyimpanan transaksi offline dibuat khusus di Fase 2 (IndexedDB + antrean sinkron).
+        // Service worker hanya menyimpan tampilan aplikasi (HTML/JS/CSS) agar bisa dibuka tanpa internet.
+        // Data dari server (/api) tidak disimpan di sini: data kasir offline ada di IndexedDB
+        // (foto data + antrean sinkron, lihat src/offline/engine.ts).
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
       },

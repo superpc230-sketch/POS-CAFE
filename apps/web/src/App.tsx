@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router';
-import { can, canAny, useAuth, useMe } from './lib/auth';
+import { can, canAny, canResolveSync, useAuth, useMe } from './lib/auth';
 import { Layout } from './components/Layout';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { Alert, Button, EmptyState, Spinner } from './components/ui';
@@ -21,6 +21,7 @@ import { ReportsPage } from './pages/ReportsPage';
 import { SessionsPage } from './pages/SessionsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
+import { SyncPage } from './pages/SyncPage';
 import { TableSettingsPage } from './pages/TableSettingsPage';
 
 function OwnerOnly({ children }: { children: ReactNode }) {
@@ -32,6 +33,11 @@ function RequirePermission({ permission, children }: { permission: string | read
   const me = useMe();
   const ok = typeof permission === 'string' ? can(me, permission) : canAny(me, permission);
   return ok ? <>{children}</> : <NoAccess />;
+}
+
+function SyncResolverOnly({ children }: { children: ReactNode }) {
+  const me = useMe();
+  return canResolveSync(me) ? <>{children}</> : <NoAccess />;
 }
 
 const KASIR = ['pos.order.manage', 'pos.queue.check', 'pos.payment.take'] as const;
@@ -73,6 +79,16 @@ function AppRoutes() {
         <Route path="*" element={<Navigate to="/masuk" replace />} />
       </Routes>
     );
+  if (state.offline)
+    // Internet mati: hanya layar kasir (data dari tablet ini). Halaman lain butuh server.
+    return (
+      <Layout>
+        <Routes>
+          <Route path="/kasir" element={<RequirePermission permission={KASIR}><PosPage /></RequirePermission>} />
+          <Route path="*" element={<Navigate to="/kasir" replace />} />
+        </Routes>
+      </Layout>
+    );
   if (state.me.user.mustChangeCredential)
     return (
       <Routes>
@@ -94,6 +110,7 @@ function AppRoutes() {
         <Route path="/pengaturan/menu" element={<OwnerOnly><MenuSettingsPage /></OwnerOnly>} />
         <Route path="/pengaturan/meja" element={<OwnerOnly><TableSettingsPage /></OwnerOnly>} />
         <Route path="/perangkat" element={<OwnerOnly><DevicesPage /></OwnerOnly>} />
+        <Route path="/sinkron" element={<SyncResolverOnly><SyncPage /></SyncResolverOnly>} />
         <Route path="/kasir" element={<RequirePermission permission={KASIR}><PosPage /></RequirePermission>} />
         <Route path="/riwayat" element={<RequirePermission permission="pos.history.view"><HistoryPage /></RequirePermission>} />
         <Route path="/laporan" element={<RequirePermission permission="pos.reports.view"><ReportsPage /></RequirePermission>} />

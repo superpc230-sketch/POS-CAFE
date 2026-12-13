@@ -89,65 +89,78 @@ Saat online pun tablet **tetap memakai jalur outbox yang sama** (event ditulis k
 
 ## 4. POS offline dan sinkronisasi
 
+> Status: **dibangun di Fase 2** (kode: `apps/web/src/offline/`, `apps/api/src/lib/pos-sync.ts`). Aturan yang belum ditentukan blueprint ditandai PROPOSED di [08](08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-2-proposed--mohon-dicek-owner).
+
 ### 4a. Alur
 
 ```mermaid
 sequenceDiagram
   actor K as Kasir
   participant UI as Layar POS
-  participant IDB as IndexedDB (outbox)
-  participant SW as Pengirim antrean
+  participant IDB as IndexedDB (foto data + antrean)
+  participant Q as Pengirim antrean
   participant S as Server
 
-  Note over UI,S: Internet putus
+  Note over UI,S: Online maupun offline, jalurnya sama
   K->>UI: Buat pesanan, centang, batal, bayar tunai
-  UI->>IDB: Simpan event (id unik, urutan per perangkat,<br/>waktu perangkat, pelaku, data snapshot)
-  UI-->>K: Indikator "Offline · N menunggu"
-  Note over UI,S: Internet pulih
-  SW->>IDB: Ambil event tertua yang belum terkirim
-  SW->>S: POST /sync/events (batch, idempotency key = event id)
+  UI->>UI: Periksa dengan aturan POS yang sama dengan server
+  UI->>IDB: Simpan event bertanda tangan (id unik, nomor urut tablet,<br/>waktu tablet, pelaku, isi aksi) — satu transaksi IndexedDB
+  UI-->>K: Langsung tampil; penanda "Offline · N antre"
+  Note over UI,S: Internet pulih (atau langsung, bila online)
+  Q->>IDB: Ambil event yang belum terjawab (urut)
+  Q->>S: POST /api/pos/sync (≤ 50 event, kunci idempoten = id event)
   S->>S: Sudah pernah diproses? → kembalikan hasil lama
-  S->>S: Validasi + simpan dalam transaksi per event
-  S-->>SW: Hasil per event: SYNCED / CONFLICT / REJECTED / RETRY
-  SW->>IDB: Tandai SYNCED (hapus dari outbox HANYA setelah ini)
-  SW-->>UI: Perbarui hitungan & waktu sinkron terakhir
+  S->>S: Cek tanda tangan → waktu → urutan → izin → terapkan (savepoint per event)
+  S-->>Q: Hasil per event: APPLIED / CONFLICT / HELD / REJECTED
+  Q->>IDB: Tandai terjawab (event baru dibuang setelah tercermin di foto data)
+  Q-->>UI: Perbarui antrean, sinkron terakhir, jumlah masalah
+  UI->>S: GET /api/pos/sync/snapshot (etag) → foto data terbaru
 ```
 
-### 4b. Status satu event di outbox
+### 4b. Status satu event
 
 ```mermaid
 stateDiagram-v2
   [*] --> PENDING: event dibuat di tablet
-  PENDING --> SENDING: dikirim
-  SENDING --> SYNCED: server menyimpan / sudah pernah disimpan
-  SENDING --> PENDING: jaringan putus / server error sementara (coba lagi bertahap)
-  SENDING --> CONFLICT: data bertabrakan, perlu diperiksa
-  SENDING --> REJECTED: data rusak / format tidak valid
-  CONFLICT --> RESOLVED: Owner/Supervisor memutuskan
-  REJECTED --> RESOLVED: Owner/Supervisor memutuskan
-  SYNCED --> [*]
-  RESOLVED --> [*]
+  PENDING --> PENDING: jaringan putus / server sibuk (RETRY, dikirim ulang otomatis)
+  PENDING --> APPLIED: server menyimpan (atau sudah pernah menyimpan)
+  PENDING --> CONFLICT: data bertabrakan, perlu diperiksa Owner
+  PENDING --> HELD: event sebelumnya di tagihan/meja yang sama belum selesai
+  PENDING --> REJECTED: tanda tangan salah / data rusak / pengguna tak dikenal
+  HELD --> APPLIED: penghalang selesai → diproses ulang otomatis
+  CONFLICT --> APPLIED: Owner "Kirim ulang" / "Terapkan paksa"
+  CONFLICT --> DISCARDED: Owner "Buang" (alasan wajib)
+  HELD --> DISCARDED: ikut dibuang bersama penghalangnya
+  REJECTED --> DISCARDED: Owner "Buang"
+  APPLIED --> [*]
+  DISCARDED --> [*]
 ```
 
-### 4c. Aturan sinkron (PROPOSED)
+Event di server **tidak pernah dihapus**: yang dibuang tetap tersimpan dengan status DISCARDED, siapa yang memutuskan, kapan, dan alasannya (juga di Catatan Aktivitas).
+
+### 4c. Aturan sinkron
 
 | Aturan | Tujuan |
 |---|---|
-| Setiap event punya `event_id` (UUIDv7) dan `device_seq` (nomor urut per tablet) | Server memproses sesuai urutan dan menolak duplikat. |
-| Server menyimpan hasil setiap `event_id` | Retry mengembalikan hasil yang sama, tidak membuat transaksi ganda. |
-| Jika event #5 gagal sementara, event #6 dst. untuk sesi yang sama **ditahan** | Pembayaran tidak tersimpan sebelum pesanannya. |
-| Harga yang dipakai = **snapshot di tablet** saat order | Pelanggan membayar harga yang dilihat kasir. Jika harga server sudah berubah, transaksi tetap disimpan dan diberi tanda untuk dilihat Owner. |
-| Contoh yang menjadi CONFLICT: sesi meja diubah dari perangkat lain selama tablet offline; meja dipakai padahal ada booking Confirmed; pembayaran melebihi sisa tagihan | Tidak ada overwrite diam-diam (§1.1). |
-| Tablet hanya satu penulis: Web Locks API mencegah dua tab POS menulis bersamaan | Mencegah antrean ganda dari tab yang terbuka dua kali. |
-| `navigator.storage.persist()` diminta saat tablet didaftarkan | Mengurangi risiko browser menghapus data offline. |
-| Logout/ganti pengguna **tidak** menghapus outbox | Data milik tablet, bukan milik pengguna. |
+| Setiap event punya id unik dan nomor urut per tablet; ditandatangani kunci HMAC per (tablet, pengguna) | Server memproses sesuai urutan, menolak duplikat, dan tahu pasti siapa yang melakukan aksi. |
+| Server menyimpan hasil setiap id event | Kiriman ulang (koneksi putus saat upload) mengembalikan hasil yang sama, tidak membuat transaksi ganda. |
+| Event berikutnya di tagihan/meja yang sama **ditahan** (HELD) bila event sebelumnya bermasalah | Pembayaran tidak tersimpan sebelum pesanannya. |
+| Harga = harga yang dilihat kasir di tablet. Harga yang pernah berlaku diterima dengan catatan; harga yang tidak pernah ada → konflik `PRICE_INVALID` | Pelanggan membayar harga yang dilihat kasir; salah ketik tidak lolos diam-diam. |
+| Pembayaran membawa total yang dilihat kasir; berbeda dengan hitungan server → konflik `TOTAL_CHANGED` | Uang yang diterima selalu cocok dengan tagihan, atau diperiksa Owner. |
+| Contoh konflik lain: meja sudah dipakai tagihan lain (`TABLE_OCCUPIED`), QRIS dicatat saat offline (`QRIS_OFFLINE`), akun nonaktif (`USER_NOT_ALLOWED`) | Tidak ada overwrite diam-diam (§1.1). |
+| Waktu transaksi = jam tablet + koreksi selisih jam server; dibatasi 7 hari ke belakang dan tidak di masa depan, dengan catatan | Laporan harian tidak kacau karena jam tablet salah. |
+| Hanya satu penulis: Web Locks mencegah dua tab menulis antrean bersamaan | Mencegah nomor urut ganda dari tab yang terbuka dua kali. |
+| `navigator.storage.persist()` diminta saat tablet mulai dipakai | Mengurangi risiko browser menghapus data offline. |
+| Logout/ganti pengguna **tidak** menghapus antrean | Data milik tablet, bukan milik pengguna. |
 
-### 4d. Pendaftaran Tablet POS (PROPOSED)
+### 4d. Tablet POS offline
 
-Owner menandai satu perangkat sebagai **Tablet POS** dari menu Pengaturan (saat online). Tablet menerima token perangkat yang bisa dicabut Owner. Hanya perangkat terdaftar yang:
-- menyimpan cache menu/harga/meja untuk offline,
-- menyimpan data Quick Switch (PIN) untuk pengguna yang sudah pernah login di tablet itu,
-- boleh mengirim event offline ke server.
+Owner mendaftarkan tablet di menu **Tablet POS** (saat online); tablet pertama otomatis menjadi **Tablet POS offline** dan Owner bisa memindahkan peran itu ke tablet lain. Hanya Tablet POS offline yang:
+- menyimpan foto data menu/harga/meja/tagihan terbuka untuk offline,
+- menerima kunci tanda tangan per pengguna (dikunci PIN di tablet) sehingga pengguna yang pernah masuk dengan PIN bisa masuk lagi tanpa internet,
+- memakai nomor tagihan berhuruf tablet (mis. `261213-B004`) supaya tidak bentrok dengan nomor dari server.
+
+Tablet yang perannya dipindah atau HP/laptop lain **tidak** bisa bekerja offline, tapi tetap boleh mengirim sisa antrean lama. Tablet yang dicabut Owner tidak bisa mengirim apa pun.
 
 ## 5. Booking dan karaoke
 

@@ -1,10 +1,11 @@
 import { Link } from 'react-router';
-import { can, useAuth, useMe } from '../lib/auth';
+import type { SyncIssueRow } from '@pos/shared';
+import { api } from '../lib/api';
+import { can, canResolveSync, useAuth, useMe } from '../lib/auth';
 import { Icon, type IconName } from '../components/icons';
-import { Alert, Badge, PageHeader } from '../components/ui';
+import { Alert, Badge, PageHeader, useLoad } from '../components/ui';
 
 const COMING: { icon: IconName; title: string; desc: string; phase: number }[] = [
-  { icon: 'wifiOff', title: 'Kasir saat internet mati', desc: 'Transaksi tetap jalan di tablet, lalu dikirim otomatis saat internet kembali.', phase: 2 },
   { icon: 'box', title: 'Stok & Pembelian', desc: 'Barang datang, waste, shopping list, stock opname, persetujuan pembelian.', phase: 3 },
   { icon: 'wallet', title: 'Kas & Keuangan', desc: 'Kas laci, kas kecil, closing harian, reimbursement, laporan.', phase: 4 },
   { icon: 'calendar', title: 'Booking & Karaoke', desc: 'Booking dengan DP, ruang karaoke, laporan kerusakan aset.', phase: 5 },
@@ -30,7 +31,8 @@ export function HomePage() {
     { to: '/laporan', icon: 'chart', title: 'Laporan Penjualan', desc: 'Penjualan harian, menu terlaris, pembatalan', show: can(me, 'pos.reports.view') },
     { to: '/pengaturan/menu', icon: 'cup', title: 'Menu', desc: 'Kategori, menu, harga', show: owner },
     { to: '/pengaturan/meja', icon: 'table', title: 'Meja & Lantai', desc: 'Tambah dan atur meja', show: owner },
-    { to: '/perangkat', icon: 'device', title: 'Tablet POS', desc: 'Tablet bersama & ganti pengguna dengan PIN', show: owner },
+    { to: '/perangkat', icon: 'device', title: 'Tablet POS', desc: 'Tablet bersama, PIN, dan tablet untuk kasir saat internet mati', show: owner },
+    { to: '/sinkron', icon: 'refresh', title: 'Sinkron Tablet', desc: 'Cek aksi tablet yang bermasalah saat dikirim', show: canResolveSync(me) },
     { to: '/karyawan', icon: 'users', title: 'Karyawan & Akun', desc: 'Tambah karyawan, buat akun, reset password', show: owner },
     { to: '/akses', icon: 'shield', title: 'Hak Akses', desc: 'Atur izin role dan wewenang approval', show: owner },
     { to: '/pengaturan', icon: 'settings', title: 'Pengaturan', desc: 'Nama cafe, pajak, kertas & tulisan struk', show: owner },
@@ -38,14 +40,22 @@ export function HomePage() {
   ];
   const shortcuts = all.filter((s) => s.show);
   const needsPin = !!quick?.device && !!quick.me?.canUsePin && !quick.me.hasPin;
+  const resolver = canResolveSync(me);
+  const issues = useLoad(() => (resolver ? api.get<SyncIssueRow[]>('/pos/sync/issues?state=open') : Promise.resolve([])), [resolver]);
+  const openIssues = issues.data?.length ?? 0;
 
   return (
     <>
       <PageHeader title={`Halo, ${me.user.displayName}`} description="Pilih menu kerja Anda." />
       <div className="stack-lg">
+        {openIssues > 0 && (
+          <Alert tone="danger" title={`${openIssues} aksi tablet perlu dicek`}>
+            Ada aksi dari Tablet POS offline yang tidak bisa diterapkan otomatis (tidak ada data yang ditimpa). <Link to="/sinkron">Buka Sinkron Tablet</Link>
+          </Alert>
+        )}
         {needsPin && (
           <Alert tone="info" title="Buat PIN untuk tablet ini">
-            Dengan PIN, Anda bisa ganti pengguna di tablet kasir tanpa mengetik password. <Link to="/akun">Buat PIN di Akun Saya</Link>
+            Dengan PIN, Anda bisa ganti pengguna di tablet kasir tanpa mengetik password{quick?.device?.isOfflinePos ? ', dan tetap bisa masuk saat internet mati' : ''}. <Link to="/akun">Buat PIN di Akun Saya</Link>
           </Alert>
         )}
         {shortcuts.length > 0 ? (

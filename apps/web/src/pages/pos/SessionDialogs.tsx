@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { PosBoardResponse, SessionDetail } from '@pos/shared';
-import { api, errorMessage } from '../../lib/api';
+import { errorMessage } from '../../lib/api';
+import { usePosActions } from './actions';
 import { Icon, type IconName } from '../../components/icons';
 import { Alert, Button, Modal, TextField } from '../../components/ui';
 import { placeOf } from './common';
@@ -53,6 +54,7 @@ export function MoreSheet({
 }
 
 export function MoveDialog({ detail, board, onDone, onClose }: { detail: SessionDetail; board: PosBoardResponse; onDone: (d: SessionDetail) => void; onClose: () => void }) {
+  const actions = usePosActions();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const floors = board.floors
@@ -76,7 +78,7 @@ export function MoveDialog({ detail, board, onDone, onClose }: { detail: Session
                     setBusy(t.id);
                     setError(null);
                     try {
-                      onDone(await api.post<SessionDetail>(`/pos/sessions/${detail.id}/move`, { toTableId: t.id }));
+                      onDone(await actions.moveSession(detail.id, t.id));
                     } catch (err) {
                       setError(errorMessage(err));
                       setBusy(null);
@@ -97,6 +99,7 @@ export function MoveDialog({ detail, board, onDone, onClose }: { detail: Session
 }
 
 export function EditSessionDialog({ detail, onDone, onClose }: { detail: SessionDetail; onDone: (d: SessionDetail) => void; onClose: () => void }) {
+  const actions = usePosActions();
   const [name, setName] = useState(detail.customerName ?? '');
   const [guests, setGuests] = useState(detail.guestCount ? String(detail.guestCount) : '');
   const [busy, setBusy] = useState(false);
@@ -107,7 +110,7 @@ export function EditSessionDialog({ detail, onDone, onClose }: { detail: Session
     if (guestCount !== null && (guestCount < 1 || guestCount > 500)) return setError('Jumlah tamu harus 1–500.');
     setBusy(true);
     try {
-      onDone(await api.patch<SessionDetail>(`/pos/sessions/${detail.id}`, { customerName: name.trim() || null, guestCount }));
+      onDone(await actions.updateSession(detail.id, { customerName: name.trim() || null, guestCount }));
     } catch (err) {
       setError(errorMessage(err));
     } finally {

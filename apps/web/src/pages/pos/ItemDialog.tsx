@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CANCEL_REASONS, itemCancelSchema, type CancelReasonCode, type OrderItemView, type SessionDetail } from '@pos/shared';
-import { api, errorMessage } from '../../lib/api';
+import { errorMessage } from '../../lib/api';
+import { usePosActions } from './actions';
 import { formatTime } from '../../lib/format';
 import { Alert, Button, Modal, TextField } from '../../components/ui';
 import { DiscountForm } from './DiscountForm';
@@ -20,6 +21,7 @@ export function ItemDialog({
   onChange: (d: SessionDetail, warning?: string | null) => void;
   onClose: () => void;
 }) {
+  const actions = usePosActions();
   const [mode, setMode] = useState<'cancel' | 'discount'>(perms.cancelItem ? 'cancel' : 'discount');
   const [qty, setQty] = useState(1);
   const [reasonCode, setReasonCode] = useState<CancelReasonCode | null>(null);
@@ -39,8 +41,7 @@ export function ItemDialog({
     setErrors({});
     setBusy(true);
     try {
-      const r = await api.post<SessionDetail & { warning: string | null }>(`/pos/items/${item.id}/cancel`, parsed.data);
-      const { warning, ...d } = r;
+      const { detail: d, warning } = await actions.cancelItem(detail.id, item.id, { qty: parsed.data.qty, reasonCode: parsed.data.reasonCode, note: parsed.data.note ?? null });
       onChange(d, warning);
       onClose();
     } catch (err) {

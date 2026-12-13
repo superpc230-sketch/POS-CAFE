@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
-import { can, canAny, useAuth, useMe } from '../lib/auth';
+import { can, canAny, canResolveSync, useAuth, useMe, useTabletStatus } from '../lib/auth';
 import { useConnection } from '../lib/connection';
 import { initials, tzLabel } from '../lib/format';
 import { Icon, type IconName } from './icons';
+import { TabletSyncChip } from './TabletSync';
 
 interface NavItem {
   to: string;
@@ -14,16 +15,21 @@ interface NavItem {
 
 export function Layout({ children }: { children: ReactNode }) {
   const me = useMe();
-  const { logout, quick } = useAuth();
-  const connected = useConnection();
+  const { logout, quick, tablet, state } = useAuth();
+  const serverConnected = useConnection();
+  const tabletStatus = useTabletStatus();
+  const offlineMode = state.status === 'ready' && state.offline;
+  const connected = tabletStatus ? tabletStatus.online && !offlineMode : serverConnected && !offlineMode;
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
   const owner = me.user.isOwner;
   const posMode = location.pathname === '/kasir';
-  const sharedDevice = !!quick?.device;
-  const nav: NavItem[] = [
+  const sharedDevice = !!quick?.device || !!tablet;
+  const nav: NavItem[] = offlineMode
+    ? [{ to: '/kasir', label: 'Kasir', icon: 'table', show: true }]
+    : [
     { to: '/', label: 'Beranda', icon: 'home', show: true },
     { to: '/kasir', label: 'Kasir', icon: 'table', show: canAny(me, ['pos.order.manage', 'pos.queue.check', 'pos.payment.take']) },
     { to: '/riwayat', label: 'Riwayat Transaksi', icon: 'receipt', show: can(me, 'pos.history.view') },
@@ -31,6 +37,7 @@ export function Layout({ children }: { children: ReactNode }) {
     { to: '/pengaturan/menu', label: 'Menu', icon: 'cup', show: owner },
     { to: '/pengaturan/meja', label: 'Meja & Lantai', icon: 'table', show: owner },
     { to: '/perangkat', label: 'Tablet POS', icon: 'device', show: owner },
+    { to: '/sinkron', label: 'Sinkron Tablet', icon: 'refresh', show: canResolveSync(me) },
     { to: '/karyawan', label: 'Karyawan & Akun', icon: 'users', show: owner },
     { to: '/akses', label: 'Hak Akses', icon: 'shield', show: owner },
     { to: '/sesi', label: 'Sesi Login', icon: 'device', show: owner },
@@ -56,11 +63,15 @@ export function Layout({ children }: { children: ReactNode }) {
           <small>Zona waktu {tzLabel(me.outlet.timezone)}</small>
         </div>
         <div className="spacer" />
-        <span className={`sync ${connected ? 'online' : 'offline'}`} title={connected ? 'Tersambung ke server' : 'Tidak tersambung ke server'}>
-          <span className="dot" aria-hidden />
-          <span className="sync-label">{connected ? 'Online' : 'Offline'}</span>
-        </span>
-        <NavLink to="/akun" className="user-chip" aria-label={`Akun saya: ${me.user.displayName}`}>
+        {tablet ? (
+          <TabletSyncChip engine={tablet} />
+        ) : (
+          <span className={`sync ${connected ? 'online' : 'offline'}`} title={connected ? 'Tersambung ke server' : 'Tidak tersambung ke server'}>
+            <span className="dot" aria-hidden />
+            <span className="sync-label">{connected ? 'Online' : 'Offline'}</span>
+          </span>
+        )}
+        <NavLink to={offlineMode ? '/kasir' : '/akun'} className="user-chip" aria-label={`Akun saya: ${me.user.displayName}`}>
           <span className="avatar" aria-hidden>
             {initials(me.user.displayName)}
           </span>
@@ -83,9 +94,16 @@ export function Layout({ children }: { children: ReactNode }) {
       {!connected && (
         <div className="offline-strip" role="alert">
           <Icon name="wifiOff" />
-          <span>
-            <b>Tidak tersambung ke server.</b> Perubahan di halaman ini belum bisa disimpan. Mode kasir offline tersedia mulai Fase 2.
-          </span>
+          {tablet ? (
+            <span>
+              <b>Internet mati — kasir tetap bisa bekerja.</b> Aksi disimpan di tablet ini dan dikirim otomatis saat internet kembali. QRIS tidak tersedia sampai internet kembali.
+              {offlineMode && ' Halaman selain Kasir dibuka lagi setelah tersambung.'}
+            </span>
+          ) : (
+            <span>
+              <b>Tidak tersambung ke server.</b> Perubahan di halaman ini belum bisa disimpan. Perangkat ini bukan Tablet POS offline, jadi kasir offline hanya ada di Tablet POS offline.
+            </span>
+          )}
         </div>
       )}
       <div className="shell-body">

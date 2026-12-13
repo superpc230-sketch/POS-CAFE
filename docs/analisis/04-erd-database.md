@@ -302,7 +302,7 @@ Rancangan di atas diwujudkan dengan beberapa penyesuaian nama dan tambahan:
 |---|---|---|
 | `floors`, `dining_tables` | Lantai/area dan meja | `dining_tables` (bukan `tables`, kata khusus SQL). Status "perlu dibersihkan" disimpan di meja; status terisi dihitung dari sesi terbuka |
 | `menu_categories`, `menu_items`, `menu_price_history` | Menu, stasiun (dapur/bar), riwayat harga | Riwayat harga append-only |
-| `bill_counters` | Nomor tagihan harian `YYMMDD-NNN` | Per outlet per tanggal lokal |
+| `bill_counters` | Nomor tagihan harian `YYMMDD-NNN` | Per outlet per tanggal lokal. Tablet POS offline memakai `YYMMDD-<huruf tablet><NNN>` (Fase 2) |
 | `table_sessions` | Tagihan (dine-in/takeaway) | Satu tagihan terbuka per meja (indeks unik parsial). Pajak disalin saat tagihan dibuka |
 | `table_session_moves` | Riwayat pindah meja | |
 | `order_batches`, `order_items` | Pesanan per kirim, item dengan salinan nama/harga/stasiun | `cancelled_qty` hanya bisa bertambah; status selesai (`is_done`) tetap bisa dicentang setelah lunas |
@@ -311,41 +311,61 @@ Rancangan di atas diwujudkan dengan beberapa penyesuaian nama dan tambahan:
 | `bill_discounts` | Diskon tagihan/item + alasan | Satu diskon aktif per tagihan dan per item; dihapus = status REMOVED, bukan dihapus |
 | `payments` | Tunai/QRIS | Tunai: kembalian = diterima − nominal (dicek database). QRIS mulai "menunggu dicek" |
 | `receipt_prints` | Catatan cetak tagihan/struk | Cetak ulang ditandai |
-| `devices`, `device_user_pins` | Tablet POS bersama dan PIN per pengguna per tablet | PIN disimpan sebagai hash Argon2id |
+| `devices`, `device_user_pins` | Tablet POS bersama dan PIN per pengguna per tablet | PIN disimpan sebagai hash Argon2id. Fase 2: `device_user_keys`, `pos_sync_events` (lihat §3) |
 
 Pengaman di database (trigger): tabel transaksi POS **tidak bisa DELETE/TRUNCATE**; tagihan yang sudah **lunas/dibatalkan tidak bisa di-UPDATE**; item, diskon, pembayaran, dan pindah meja hanya bisa ditambah selama tagihan masih terbuka.
 
 ## 3. Sinkronisasi
 
+> Status: **dibangun di Fase 2** — migrasi `0004_sync.sql`, `0005_sync_guards.sql`, `0006_bill_prefix_required.sql`.
+
 ```mermaid
 erDiagram
-  DEVICES ||--o{ SYNC_EVENTS : "mengirim"
-  SYNC_EVENTS ||--o| SYNC_CONFLICTS : ""
+  DEVICES ||--o{ POS_SYNC_EVENTS : "mengirim"
+  DEVICES ||--o{ DEVICE_USER_KEYS : "kunci per pengguna"
+  USERS ||--o{ DEVICE_USER_KEYS : ""
 
-  SYNC_EVENTS {
-    uuid event_id PK "idempotency key"
+  DEVICES {
+    uuid id PK
+    text bill_prefix "A, B, … (nomor tagihan tablet)"
+    bool is_offline_pos "satu per outlet"
+    bigint last_seq "nomor urut tertinggi yang diterima"
+    timestamptz last_sync_at
+    int pending_count "laporan tablet"
+    text app_version
+    text last_sync_error
+  }
+  DEVICE_USER_KEYS {
+    uuid device_id PK
+    uuid user_id PK
+    text secret "kunci HMAC; tidak pernah masuk audit"
+    timestamptz last_used_at
+  }
+  POS_SYNC_EVENTS {
+    uuid id PK "kunci idempoten"
     uuid device_id FK
-    bigint device_seq "unik per device"
-    text event_type "session.opened, items.sent, item.checked, item.cancelled, payment.cash, ..."
-    jsonb payload
+    bigint seq "urutan per tablet"
+    text type "session.open, order.send, item.check, payment.add, …"
+    text stream_key "session:<id> / table:<id> (urutan & penahanan)"
     uuid actor_user_id FK
     timestamptz device_time
-    timestamptz received_at
-    text status "SYNCED | CONFLICT | REJECTED"
-    jsonb result "dikembalikan sama persis saat retry"
-  }
-  SYNC_CONFLICTS {
-    uuid id PK
-    uuid event_id FK
-    text kind "PRICE_CHANGED | SESSION_MODIFIED_ELSEWHERE | TABLE_RESERVED | OVERPAYMENT | USER_DISABLED"
-    jsonb details
-    text resolution "ACCEPTED | ADJUSTED | VOIDED"
+    bigint clock_offset_ms
+    timestamptz effective_at "waktu yang dipakai di transaksi"
+    bool offline
+    jsonb payload
+    text status "APPLIED | CONFLICT | HELD | REJECTED | DISCARDED"
+    text code "mis. TOTAL_CHANGED, TABLE_OCCUPIED"
+    jsonb warnings "catatan walau diterapkan"
     uuid resolved_by FK
     timestamptz resolved_at
+    text resolution "RETRIED | FORCED | DISCARDED"
+    text resolution_note "alasan Owner"
   }
 ```
 
-`UNIQUE (device_id, device_seq)` + `PRIMARY KEY (event_id)` menjamin event yang sama tidak pernah diproses dua kali.
+- `PRIMARY KEY (id)` menjamin event yang sama tidak pernah diproses dua kali; kiriman ulang mengembalikan hasil yang tersimpan. Di dalam event, id tagihan/pesanan/pembayaran juga unik, jadi aksi yang sama tidak bisa tercatat dua kali walau dikirim ulang dengan cara lain.
+- Trigger: event sinkron **tidak bisa dihapus**, isinya (payload, pelaku, waktu, urutan) **tidak bisa diubah**, dan event yang sudah APPLIED/DISCARDED final. Yang boleh berubah hanya status penyelesaian oleh Owner.
+- Audit transaksi dari tablet mencatat `source` (OFFLINE / SYNCED), `device_time`, `device_id`, dan `event_id`.
 
 ## 4. Booking, karaoke, aset
 

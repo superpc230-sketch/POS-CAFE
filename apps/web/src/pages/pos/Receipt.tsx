@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { paymentMethodLabel, type SessionDetail, type SettingsResponse } from '@pos/shared';
-import { api } from '../../lib/api';
+import { usePosActions } from './actions';
 import { formatDateTime } from '../../lib/format';
 import { minusRp, placeOf, rp } from './common';
 
@@ -20,6 +20,7 @@ interface PrintJob {
 export function usePrinter(cashierName: string) {
   const [job, setJob] = useState<PrintJob | null>(null);
   const [settings, setSettings] = useState<SettingsResponse | null>(null);
+  const actions = usePosActions();
 
   useEffect(() => {
     if (!job) return;
@@ -33,9 +34,9 @@ export function usePrinter(cashierName: string) {
   }, [job]);
 
   async function print(sessionId: string, kind: PrintKind): Promise<SessionDetail> {
-    const s = settings ?? (await api.get<SettingsResponse>('/settings'));
+    const s = settings ?? (await actions.settings());
     setSettings(s);
-    const r = await api.post<{ isReprint: boolean; detail: SessionDetail }>(`/pos/sessions/${sessionId}/prints`, { kind });
+    const r = await actions.print(sessionId, kind);
     setJob({ detail: r.detail, kind, isReprint: r.isReprint });
     return r.detail;
   }

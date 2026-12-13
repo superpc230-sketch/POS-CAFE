@@ -338,6 +338,10 @@ describe('Konflik tidak menimpa data server', () => {
     const r1 = await sync(device, [o, old]);
     expect(r1.results.map((x) => x.status)).toEqual(['APPLIED', 'APPLIED']);
     expect(r1.results[1]!.warnings.join(' ')).toMatch(/Rp18\.000.*Rp20\.000/);
+    // Owner melihatnya di "Diterima dengan catatan" (bukan masalah terbuka).
+    const notes = await owner.get<SyncIssueRow[]>('/api/pos/sync/issues?state=notes');
+    expect(notes.body.find((n) => n.id === old.id)).toMatchObject({ status: 'APPLIED', resolvedAt: null });
+    expect((await owner.get<SyncIssueRow[]>('/api/pos/sync/issues')).body.some((n) => n.id === old.id)).toBe(false);
     const wrong = ev('order.send', { sessionId: sid, batchId: newId(), items: [line('kopi', 'Kopi Susu', 1_000)] });
     const r2 = await sync(device, [wrong]);
     expect(r2.results[0]).toMatchObject({ status: 'CONFLICT', code: 'PRICE_INVALID' });

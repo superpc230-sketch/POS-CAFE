@@ -65,21 +65,24 @@ Urutan fase mengikuti blueprint §15. Prinsip: **satu fase disetujui Owner → d
 
 | Deliverable | Keterangan |
 |---|---|
-| Pendaftaran Tablet POS | Token perangkat, bisa dicabut Owner |
-| Service Worker + cache | Aset aplikasi, menu, harga, meja, pengguna terotorisasi |
-| IndexedDB outbox | Semua aksi POS lewat outbox (online maupun offline) |
-| Endpoint sinkron idempoten | Batch, urutan per perangkat, hasil per event |
-| Status & penanganan konflik | Indikator, daftar konflik, layar penyelesaian untuk Owner |
-| Tes ketahanan | Playwright: refresh, tab ditutup, restart, putus saat upload, retry, sinkron parsial |
+| Tablet POS offline | Satu tablet per outlet (tablet pertama otomatis; Owner bisa memindahkan di menu **Tablet POS**). Tablet lain tetap online-only |
+| Service Worker + foto data | Aset aplikasi di service worker; menu, harga, meja, tagihan terbuka, pengguna yang boleh masuk disimpan di IndexedDB ("foto data") |
+| IndexedDB outbox | Di Tablet POS offline semua aksi kasir lewat antrean (online maupun offline), ditandatangani kunci per pengguna |
+| Masuk PIN tanpa internet | Hanya pengguna yang pernah masuk dengan PIN di tablet itu; Owner tidak (tidak memakai PIN) |
+| Endpoint sinkron idempoten | `POST /api/pos/sync`: batch ≤ 50, urutan per perangkat, hasil per event (diterapkan / konflik / tertahan / ditolak) |
+| Status & penanganan konflik | Penanda sinkron di tablet; menu **Sinkron Tablet** untuk Owner (kirim ulang / terapkan paksa / buang dengan alasan); status tablet di Tablet POS & Laporan |
+| Tes ketahanan | API: `apps/api/test/sync.test.ts`; browser: `apps/web/e2e/fase2.spec.ts` |
 
-**Acceptance test Fase 2 (§16 Offline):**
-- [ ] POS tetap bisa dibuka tanpa internet.
-- [ ] Transaksi bertahan setelah refresh dan restart tablet.
-- [ ] Retry tidak menggandakan transaksi.
-- [ ] Outbox tidak hilang saat sinkron parsial.
-- [ ] Konflik tidak menimpa data; muncul untuk diperiksa.
-- [ ] QRIS offline tidak otomatis lunas.
-- [ ] Perangkat selain Tablet POS tidak diklaim bisa offline.
+**Acceptance test Fase 2 (§16 Offline):** semua lulus tes otomatis (status: dibangun, menunggu pemeriksaan Owner).
+- [x] POS tetap bisa dibuka tanpa internet. — `fase2.spec.ts`: refresh dan buka tab baru saat offline, aplikasi terbuka dari service worker, masuk dengan PIN tanpa server
+- [x] Transaksi bertahan setelah refresh dan restart tablet. — `fase2.spec.ts`: tagihan & jumlah antrean sama setelah refresh dan setelah tab ditutup lalu dibuka lagi (IndexedDB)
+- [x] Retry tidak menggandakan transaksi. — `fase2.spec.ts`: kiriman pertama sampai ke server tapi jawabannya diputus → dikirim ulang → tagihan muncul sekali di Riwayat, penjualan naik tepat sebesar transaksinya; `sync.test.ts`: kirim ulang menghasilkan jawaban yang sama
+- [x] Outbox tidak hilang saat sinkron parsial. — `sync.test.ts`: batch terpotong lalu dikirim ulang bersama sisanya → semua tepat sekali; aksi tetap di antrean sampai server menjawab
+- [x] Konflik tidak menimpa data; muncul untuk diperiksa. — `fase2.spec.ts`: meja dibuka di tablet (offline) dan oleh Owner (online) → tagihan Owner tetap, aksi tablet jadi Konflik + Tertahan, Owner membuang dengan alasan; `sync.test.ts`: total berubah, harga tidak dikenal, akun nonaktif, tanda tangan salah
+- [x] QRIS offline tidak otomatis lunas. — `fase2.spec.ts`: pilihan QRIS nonaktif saat offline; `sync.test.ts`: QRIS dari tablet offline selalu konflik `QRIS_OFFLINE`, QRIS online tetap menunggu dicek
+- [x] Perangkat selain Tablet POS tidak diklaim bisa offline. — `fase2.spec.ts`: perangkat lain tanpa internet hanya menampilkan "Tidak tersambung"; `sync.test.ts`: foto data & kunci hanya untuk Tablet POS offline
+
+**Tambahan yang ikut diuji:** audit mencatat sumber OFFLINE/SYNCED, waktu menurut tablet, dan id event; jam tablet yang salah dikoreksi dengan catatan; tablet lama tetap bisa mengirim sisa antrean setelah peran offline dipindah; perangkat yang dicabut tidak bisa mengirim; lanjut sesi setelah masuk PIN offline wajib tanda tangan kunci pengguna; PIN offline salah 5× terkunci 5 menit.
 
 ## Fase 3 — Inventaris dan pembelian
 

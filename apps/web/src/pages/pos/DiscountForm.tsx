@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { computeBill, discountCreateSchema, percentToBasisPoints, type DiscountKind, type SessionDetail } from '@pos/shared';
-import { api, errorMessage } from '../../lib/api';
+import { errorMessage } from '../../lib/api';
+import { usePosActions } from './actions';
 import { Alert, Button, MoneyInput, Segmented, TextField } from '../../components/ui';
 import { minusRp, rp } from './common';
 
@@ -21,6 +22,7 @@ export function billInputs(d: SessionDetail) {
  * Alasan wajib diisi dan tercatat di audit.
  */
 export function DiscountForm({ detail, orderItemId, onDone, onCancel }: { detail: SessionDetail; orderItemId: string | null; onDone: (d: SessionDetail) => void; onCancel: () => void }) {
+  const actions = usePosActions();
   const [kind, setKind] = useState<DiscountKind>('PERCENT');
   const [percent, setPercent] = useState('');
   const [amount, setAmount] = useState<number | null>(null);
@@ -69,7 +71,7 @@ export function DiscountForm({ detail, orderItemId, onDone, onCancel }: { detail
     setErrors({});
     setBusy(true);
     try {
-      onDone(await api.post<SessionDetail>(`/pos/sessions/${detail.id}/discounts`, parsed.data));
+      onDone(await actions.addDiscount(detail.id, { orderItemId: parsed.data.orderItemId ?? null, kind: parsed.data.kind, value: parsed.data.value, reason: parsed.data.reason }));
     } catch (err) {
       setError(errorMessage(err));
     } finally {

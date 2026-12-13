@@ -90,8 +90,32 @@ Hal-hal di bawah **belum ditentukan blueprint/Owner**, jadi saya pakai usulan ya
 | P4 | PIN ganti pengguna | **6 angka**, tidak boleh angka sama/berurutan; salah 5× → kunci 5 menit, lalu 10, 20, … maks. 60 menit; **Owner tidak memakai PIN**; reset password menghapus PIN | — |
 | P5 | Antrean dapur/bar | Pesanan yang sudah dibayar **tetap tampil** sampai dicentang selesai; item selesai tetap di tempatnya (bisa disembunyikan) | — |
 | P6 | Penanda "BARU" di antrean | Selama **3 menit** setelah dikirim, **tanpa suara** | — |
-| P7 | Nomor tagihan | `YYMMDD-NNN` per hari (mis. `261213-001`), menurut zona waktu cafe | — |
+| P7 | Nomor tagihan | `YYMMDD-NNN` per hari (mis. `261213-001`), menurut zona waktu cafe. Dari Tablet POS offline: `YYMMDD-<huruf tablet><NNN>` (lihat P11) | — |
 | P8 | Printer (K6/TBD 16) | Cetak lewat **dialog cetak tablet** (layanan cetak Android) dengan lebar 58/80 mm sesuai Pengaturan. Diatur ulang setelah model printer diketahui | Pengaturan → Printer |
 | P9 | Takeaway | Nama pelanggan **opsional** | — |
+
+---
+
+## Keputusan sementara di Fase 2 (PROPOSED) — mohon dicek Owner
+
+Blueprint menetapkan: offline hanya dijamin di **satu** tablet yang sudah login dan sinkron, QRIS tidak otomatis lunas, konflik tidak menimpa, dan tidak ada pembuatan akun saat offline. Detail di bawah ini **belum ditentukan**, jadi saya pakai usulan yang aman. Tidak ada nominal/harga/tarif yang dikarang.
+
+| No | Hal | Usulan yang dipakai sekarang | Bisa diubah di |
+|---|---|---|---|
+| P10 | Tablet mana yang bisa offline | **Satu per cafe.** Tablet pertama yang didaftarkan otomatis; Owner bisa memindahkan. Tablet lama tetap boleh mengirim sisa antrean, tapi tidak bisa bekerja offline lagi | Tablet POS → **Jadikan Tablet POS offline** |
+| P11 | Nomor tagihan dari tablet | `YYMMDD-<huruf><NNN>`, huruf per tablet sesuai urutan daftar (A, B, …), supaya nomor dari tablet offline tidak bentrok dengan nomor dari server. Tablet POS offline selalu memakai nomor berhuruf (online maupun offline) | — |
+| P12 | Siapa yang bisa masuk saat offline | Hanya karyawan yang **pernah masuk dengan PIN di tablet itu** saat online, akunnya aktif, dan PIN-nya masih ada. Salah PIN 5× → terkunci **5 menit** di tablet itu (tanpa server, tidak bertingkat seperti P4) | — |
+| P13 | Owner saat offline | Owner **tidak memakai PIN** (P4), jadi Owner hanya bisa bekerja offline bila sudah masuk sebelum internet mati dan tab tidak ditutup | — |
+| P14 | Yang bisa dilakukan saat offline | Hanya layar **Kasir**: buka meja/takeaway, pesan, centang antrean, batal item, diskon, bayar **tunai**, cetak, pindah meja. Menu/harga/meja/akun/pengaturan/riwayat/laporan menunggu online | — |
+| P15 | QRIS saat offline | **Tidak bisa dicatat maupun dicek** (tombol nonaktif). Bila tetap terkirim dari tablet offline → konflik `QRIS_OFFLINE` untuk Owner | — |
+| P16 | Siapa yang menyelesaikan konflik | **Owner**, atau orang yang diberi wewenang "Selesaikan konflik sinkronisasi tablet". Pilihan: kirim ulang, terapkan paksa (hanya untuk total berbeda, harga tidak dikenal, nomor tagihan terpakai, akun nonaktif), atau buang dengan **alasan wajib**. Aksi berikutnya di tagihan/meja yang sama ditahan sampai diputuskan | Hak Akses → wewenang approval |
+| P17 | Harga berubah selama offline | Tagihan memakai **harga yang dilihat kasir di tablet** bila harga itu pernah berlaku (diberi catatan untuk Owner). Harga yang tidak pernah ada di riwayat harga → konflik `PRICE_INVALID` | — |
+| P18 | Jam tablet salah | Waktu transaksi = jam tablet + koreksi selisih jam server; tidak boleh di masa depan dan paling lama 7 hari ke belakang. Selisih > 5 menit diberi catatan | — |
+| P19 | Keluar saat offline | Pengguna langsung keluar di tablet; sesi di server ditutup otomatis begitu internet kembali | — |
+| P20 | Seberapa sering sinkron | Tiap aksi langsung dikirim; antrean dicoba lagi tiap 5 detik; data menu/meja/tagihan diperbarui tiap 5 detik saat layar Kasir terbuka (30 detik bila tidak) | — |
+
+**Batasan yang perlu Owner ketahui (bukan keputusan, tapi risiko sisa):**
+- Bila Tablet POS offline **hilang atau di-reset sebelum antreannya terkirim**, transaksi itu tidak bisa dipulihkan. Uang tunai di laci tetap jadi pegangan.
+- Kunci masuk offline disimpan di tablet terkunci PIN. Batas salah 5× hanya berlaku di aplikasi; orang yang menyalin isi penyimpanan tablet bisa mencoba semua kombinasi PIN di komputer lain. Penanganan: **cabut tablet** di menu Tablet POS (semua kirimannya ditolak), aktifkan kunci layar Android. Data gaji tidak pernah disimpan di tablet.
 
 Masih terbuka dari daftar sebelumnya: **K2** VPS & domain, penyedia penyimpanan backup, **K6** model printer, **K9** bentuk diskon/promo, **K13** nama & logo cafe untuk struk, server staging.

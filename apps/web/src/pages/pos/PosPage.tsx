@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MenuResponse, OrderItemView, PaymentView, PosBoardResponse, QueueItem, SessionDetail, TableRow } from '@pos/shared';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { deriveBoard, type MenuResponse, type OrderItemView, type PaymentView, type PosBoardResponse, type QueueItem, type SessionDetail, type TableRow } from '@pos/shared';
 import { api, ApiError, errorMessage } from '../../lib/api';
-import { useMe } from '../../lib/auth';
+import { useAuth, useMe } from '../../lib/auth';
+import type { PosEngine } from '../../offline/engine';
+import { localActions, PosActionsContext, remoteActions, usePosActions } from './actions';
 import { formatTime } from '../../lib/format';
 import { usePoll } from '../../lib/poll';
 import { Icon } from '../../components/icons';
@@ -32,21 +34,105 @@ type Dialog =
 
 type View = 'tables' | 'bill' | 'queue';
 
+interface BoardSource {
+  data: PosBoardResponse | null;
+  error: string | null;
+  reload: () => Promise<void>;
+}
+interface MenuSource {
+  data: MenuResponse | null;
+  error: string | null;
+  loading: boolean;
+  reload: () => void;
+}
+interface DetailSource {
+  data: SessionDetail | null;
+  error: string | null;
+  reload: () => Promise<void>;
+  setData: (d: SessionDetail | null) => void;
+}
+type UseDetail = (sessionId: string | null, enabled: boolean) => DetailSource;
+
 /**
  * Layar kasir terpadu (tablet landscape): meja & takeaway | tagihan | antrean dapur/bar.
- * Di layar sempit (HP) ketiganya menjadi tab. Data diperbarui otomatis setiap 5 detik.
+ * Di layar sempit (HP) ketiganya menjadi tab.
+ * - Perangkat biasa: langsung ke server, diperbarui setiap 5 detik.
+ * - Tablet POS offline: lewat antrean di tablet, tetap bisa dipakai saat internet mati.
  */
 export function PosPage() {
+  const { tablet } = useAuth();
+  return tablet ? <LocalPos key="local" engine={tablet} /> : <RemotePos key="remote" />;
+}
+
+function useRemoteDetail(sessionId: string | null, enabled: boolean): DetailSource {
+  return usePoll(() => (sessionId && enabled ? api.get<SessionDetail>(`/pos/sessions/${sessionId}`) : Promise.resolve(null)), 5000, [sessionId]);
+}
+
+function RemotePos() {
+  const perms = usePosPerms();
+  const board = usePoll(() => api.get<PosBoardResponse>('/pos/board'), 5000);
+  const menu = useLoad(() => (perms.order ? api.get<MenuResponse>('/pos/menu') : Promise.resolve(null)));
+  return (
+    <PosActionsContext.Provider value={remoteActions}>
+      <PosScreen board={board} menu={menu} useDetail={useRemoteDetail} />
+    </PosActionsContext.Provider>
+  );
+}
+
+function useEngineVersion(engine: PosEngine): number {
+  const subscribe = useCallback((fn: () => void) => engine.subscribe(fn), [engine]);
+  return useSyncExternalStore(subscribe, () => engine.version);
+}
+
+function useLocalDetail(sessionId: string | null, enabled: boolean): DetailSource {
+  const { tablet } = useAuth();
+  const engine = tablet!;
+  useEngineVersion(engine);
+  const data = sessionId && enabled ? (engine.state?.sessions[sessionId] ?? null) : null;
+  const error = sessionId && enabled && engine.state && !data ? 'Tagihan ini tidak ada di tablet (mungkin sudah lama ditutup).' : null;
+  return { data, error, reload: async () => undefined, setData: () => undefined };
+}
+
+function LocalPos({ engine }: { engine: PosEngine }) {
+  const actions = useMemo(() => localActions(engine), [engine]);
+  const version = useEngineVersion(engine);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    engine.setActiveView(true);
+    const t = setInterval(() => setTick((x) => x + 1), 15_000);
+    return () => {
+      engine.setActiveView(false);
+      clearInterval(t);
+    };
+  }, [engine]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const data = useMemo(() => (engine.state ? deriveBoard(engine.state, engine.now().toISOString()) : null), [engine, version, tick]);
+  const reload = useCallback(async () => {
+    await engine.refreshSnapshot(true).catch(() => undefined);
+  }, [engine]);
+  const board: BoardSource = {
+    data,
+    error: data ? null : engine.status.online ? null : 'Tablet ini belum punya data kasir. Sambungkan internet sebentar supaya menu, meja, dan tagihan termuat.',
+    reload,
+  };
+  const menu: MenuSource = { data: engine.state?.menu ?? null, error: null, loading: !engine.state, reload: () => void reload() };
+  return (
+    <PosActionsContext.Provider value={actions}>
+      <PosScreen board={board} menu={menu} useDetail={useLocalDetail} />
+    </PosActionsContext.Provider>
+  );
+}
+
+function PosScreen({ board, menu, useDetail }: { board: BoardSource; menu: MenuSource; useDetail: UseDetail }) {
   const me = useMe();
   const perms = usePosPerms();
   const toast = useToast();
-  const board = usePoll(() => api.get<PosBoardResponse>('/pos/board'), 5000);
+  const actions = usePosActions();
   const [sel, setSel] = useState<{ tableId: string | null; sessionId: string | null }>({ tableId: null, sessionId: null });
   const [dialog, setDialog] = useState<Dialog>(null);
   const [view, setView] = useState<View>(perms.viewBill ? 'tables' : 'queue');
   const [pendingChecks, setPendingChecks] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [busy, setBusy] = useState<string | null>(null);
-  const menu = useLoad(() => (perms.order ? api.get<MenuResponse>('/pos/menu') : Promise.resolve(null)));
   const printer = usePrinter(me.user.displayName);
 
   // Jam server: label "BARU" & lama menunggu tidak terpengaruh jam tablet yang salah.
@@ -59,8 +145,14 @@ export function PosPage() {
   const tables = useMemo(() => board.data?.floors.flatMap((f) => f.tables.map((t) => ({ ...t, floorName: f.name }))) ?? [], [board.data]);
   const selectedTable = sel.tableId ? (tables.find((t) => t.id === sel.tableId) ?? null) : null;
   const sessionId = sel.sessionId ?? selectedTable?.openSession?.id ?? null;
-  const detailPoll = usePoll(() => (sessionId && perms.viewBill ? api.get<SessionDetail>(`/pos/sessions/${sessionId}`) : Promise.resolve(null)), 5000, [sessionId]);
+  const detailPoll = useDetail(sessionId, perms.viewBill);
   const detail = detailPoll.data && detailPoll.data.id === sessionId ? detailPoll.data : null;
+  // Tagihan yang dipilih hilang dan meja sudah dipakai tagihan lain (mis. aksi tablet ditolak
+  // karena konflik) → tampilkan tagihan yang sekarang ada di meja itu.
+  const tableSession = selectedTable?.openSession?.id ?? null;
+  useEffect(() => {
+    if (detailPoll.error && sel.sessionId && tableSession && tableSession !== sel.sessionId) setSel((s) => ({ ...s, sessionId: null }));
+  }, [detailPoll.error, sel.sessionId, tableSession]);
 
   function apply(d: SessionDetail) {
     setSel((s) => ({ tableId: d.table?.id ?? (s.sessionId === d.id ? s.tableId : null), sessionId: d.id }));
@@ -87,14 +179,14 @@ export function PosPage() {
   }
 
   async function setCleaning(tableId: string, needsCleaning: boolean) {
-    await api.post(`/pos/tables/${tableId}/cleaning`, { needsCleaning });
+    await actions.setCleaning(tableId, needsCleaning);
     await board.reload();
   }
 
   async function toggleCheck(q: QueueItem, checked: boolean) {
     setPendingChecks((m) => new Map(m).set(q.id, checked));
     try {
-      await api.post(`/pos/items/${q.id}/check`, { checked });
+      await actions.checkItem(q.sessionId, q.id, checked);
       await board.reload();
       if (detail?.id === q.sessionId) void detailPoll.reload();
     } catch (err) {
@@ -240,7 +332,7 @@ export function PosPage() {
                       d={detail}
                       onItem={perms.cancelItem || perms.discount ? (item) => setDialog({ type: 'item', item }) : undefined}
                       onRemoveDiscount={perms.discount ? (discountId) => setDialog({ type: 'removeDiscount', discountId }) : undefined}
-                      onVerify={perms.verify ? (p) => void run(`verify-${p.id}`, async () => apply(await api.post<SessionDetail>(`/pos/payments/${p.id}/verify`, {}))) : undefined}
+                      onVerify={perms.verify ? (p) => void run(`verify-${p.id}`, async () => apply(await actions.verifyPayment(detail.id, p.id))) : undefined}
                       onCancelPayment={perms.pay ? (payment) => setDialog({ type: 'cancelPayment', payment }) : undefined}
                     />
                   </div>
@@ -251,7 +343,7 @@ export function PosPage() {
                     onOrder={() => setDialog({ type: 'order', target: { sessionId: detail.id, title: placeOf(detail) } })}
                     onDiscount={() => setDialog({ type: 'billDiscount' })}
                     onPay={() => setDialog({ type: 'pay' })}
-                    onSettleZero={() => void run('settle', async () => apply(await api.post<SessionDetail>(`/pos/sessions/${detail.id}/settle`, {})))}
+                    onSettleZero={() => void run('settle', async () => apply(await actions.settleZero(detail.id)))}
                     onPrint={(kind) => void run(`print-${kind}`, () => print(kind))}
                     onNeedsCleaning={
                       detail.status === 'PAID' && detail.table && perms.order
@@ -339,7 +431,8 @@ export function PosPage() {
         confirmLabel="Hapus diskon"
         onConfirm={async (reason) => {
           if (dialog?.type !== 'removeDiscount') return;
-          apply(await api.post<SessionDetail>(`/pos/discounts/${dialog.discountId}/remove`, { reason }));
+          if (!detail) return;
+          apply(await actions.removeDiscount(detail.id, dialog.discountId, reason));
           toast('Diskon dihapus.');
         }}
         onClose={() => setDialog(null)}
@@ -351,7 +444,8 @@ export function PosPage() {
         confirmLabel="Batalkan pembayaran"
         onConfirm={async (reason) => {
           if (dialog?.type !== 'cancelPayment') return;
-          apply(await api.post<SessionDetail>(`/pos/payments/${dialog.payment.id}/cancel`, { reason }));
+          if (!detail) return;
+          apply(await actions.cancelPayment(detail.id, dialog.payment.id, reason));
         }}
         onClose={() => setDialog(null)}
       />
@@ -393,7 +487,7 @@ export function PosPage() {
         confirmLabel="Batalkan tagihan"
         onConfirm={async (reason) => {
           if (!detail) return;
-          apply(await api.post<SessionDetail>(`/pos/sessions/${detail.id}/cancel`, { reason }));
+          apply(await actions.cancelSession(detail.id, reason));
           toast('Tagihan dibatalkan.');
         }}
         onClose={() => setDialog(null)}

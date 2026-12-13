@@ -3,6 +3,7 @@ import { pinSetSchema } from '@pos/shared';
 import { api } from '../lib/api';
 import { useAuth, useMe } from '../lib/auth';
 import { useFormErrors } from '../lib/forms';
+import { fetchDeviceKey, getIdentity, removeWrappedKey, storeWrappedKey } from '../offline/identity';
 import { Alert, Button, Card, ConfirmDialog, TextField, useToast } from './ui';
 
 /** PIN untuk ganti pengguna cepat, hanya berlaku di tablet POS bersama ini. */
@@ -27,6 +28,18 @@ export function PinCard() {
     );
   }
 
+  /** Tablet POS offline: kunci offline ikut dikunci dengan PIN baru (untuk masuk saat internet mati). */
+  async function saveOfflineKey(pin: string) {
+    if (!quick?.device?.isOfflinePos) return;
+    try {
+      const cur = getIdentity();
+      const key = cur && cur.userId === me.user.id ? cur.key : await fetchDeviceKey();
+      await storeWrappedKey({ userId: me.user.id, displayName: me.user.displayName }, quick.device.id, key, pin);
+    } catch {
+      // Tidak fatal: kunci offline disimpan lagi saat masuk dengan PIN berikutnya.
+    }
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     const input = f.check(pinSetSchema, v);
@@ -34,6 +47,7 @@ export function PinCard() {
     setBusy(true);
     try {
       await api.put('/quick-switch/pin', input);
+      await saveOfflineKey(input.pin);
       setV({ password: '', pin: '', pinConfirm: '' });
       setEditing(false);
       toast('PIN disimpan. Gunakan untuk ganti pengguna di tablet ini.');
@@ -51,7 +65,10 @@ export function PinCard() {
     <Card title="PIN tablet POS" description={`Berlaku hanya di perangkat ini: ${quick.device.name}.`}>
       {hasPin && !editing ? (
         <div className="stack">
-          <Alert tone="success">PIN aktif. Di layar masuk, ketuk nama Anda lalu masukkan PIN.</Alert>
+          <Alert tone="success">
+            PIN aktif. Di layar masuk, ketuk nama Anda lalu masukkan PIN.
+            {quick.device.isOfflinePos && ' Tablet ini Tablet POS offline: PIN yang sama dipakai untuk masuk saat internet mati.'}
+          </Alert>
           <div className="row">
             <Button onClick={() => setEditing(true)}>Ganti PIN</Button>
             <Button variant="ghost" onClick={() => setAskRemove(true)}>
@@ -86,6 +103,7 @@ export function PinCard() {
         tone="danger"
         onConfirm={async () => {
           await api.post('/quick-switch/pin/remove');
+          await removeWrappedKey(me.user.id).catch(() => undefined);
           toast('PIN dihapus.');
           await refresh();
         }}

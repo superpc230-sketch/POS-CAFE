@@ -64,7 +64,7 @@ export const posSyncRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
 
   app.get<{ Querystring: { state?: string; deviceId?: string } }>('/pos/sync/issues', async (req): Promise<SyncIssueRow[]> => {
     requireSyncResolver(req);
-    const state = req.query.state === 'resolved' ? 'resolved' : 'open';
+    const state = req.query.state === 'resolved' || req.query.state === 'notes' ? req.query.state : 'open';
     const deviceId = typeof req.query.deviceId === 'string' && isUuid(req.query.deviceId) ? req.query.deviceId : undefined;
     return listIssues(db, req.auth!.outletId, { state, deviceId });
   });

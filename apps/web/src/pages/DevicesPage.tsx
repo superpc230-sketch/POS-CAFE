@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { deviceRegisterSchema, type DeviceRow } from '@pos/shared';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -18,6 +19,8 @@ export function DevicesPage() {
   const [name, setName] = useState('Tablet Kasir');
   const [busy, setBusy] = useState(false);
   const [revoke, setRevoke] = useState<DeviceRow | null>(null);
+  const [makeOffline, setMakeOffline] = useState<DeviceRow | null>(null);
+  const currentOffline = list.data?.find((d) => d.isOfflinePos && !d.revokedAt) ?? null;
 
   async function register() {
     const input = f.check(deviceRegisterSchema, { name });
@@ -37,12 +40,18 @@ export function DevicesPage() {
 
   return (
     <>
-      <PageHeader title="Tablet POS" description="Tablet yang dipakai bergantian. Karyawan masuk cepat dengan PIN 6 angka; setiap transaksi tetap tercatat atas nama yang masuk." />
+      <PageHeader
+        title="Tablet POS"
+        description="Tablet yang dipakai bergantian. Karyawan masuk cepat dengan PIN 6 angka; setiap transaksi tetap tercatat atas nama yang masuk. Hanya satu tablet yang tetap bisa dipakai kasir saat internet mati (Tablet POS offline)."
+      />
       <div className="two-col">
         <Card title="Perangkat ini">
           {quick?.device ? (
             <Alert tone="success" title={`Terdaftar sebagai "${quick.device.name}"`}>
               Karyawan bisa membuat PIN di menu Akun Saya saat masuk di perangkat ini.
+              {quick.device.isOfflinePos
+                ? ' Perangkat ini Tablet POS offline: kasir tetap bisa bekerja saat internet mati.'
+                : ' Perangkat ini butuh internet untuk kasir (bukan Tablet POS offline).'}
             </Alert>
           ) : (
             <div className="stack">
@@ -64,18 +73,23 @@ export function DevicesPage() {
                 <li key={d.id} className="list-row">
                   <span className="list-main">
                     <strong>
-                      {d.name} {d.current && <Badge tone="new">Perangkat ini</Badge>} {d.revokedAt && <Badge tone="neutral">Dicabut</Badge>}
+                      {d.name} {d.current && <Badge tone="new">Perangkat ini</Badge>} {d.isOfflinePos && !d.revokedAt && <Badge tone="success">Tablet POS offline</Badge>}{' '}
+                      {d.revokedAt && <Badge tone="neutral">Dicabut</Badge>}
                     </strong>
                     <span className="small muted">
                       Didaftarkan {formatDateTime(d.createdAt)}
-                      {d.registeredByName ? ` oleh ${d.registeredByName}` : ''} · {d.pinUserCount} pengguna punya PIN
+                      {d.registeredByName ? ` oleh ${d.registeredByName}` : ''} · {d.pinUserCount} pengguna punya PIN · nomor tagihan berhuruf {d.billPrefix}
                       {d.revokedAt ? ` · dicabut ${formatDateTime(d.revokedAt)}` : ''}
                     </span>
+                    <SyncLine d={d} />
                   </span>
                   {!d.revokedAt && (
-                    <Button variant="danger" onClick={() => setRevoke(d)}>
-                      Cabut
-                    </Button>
+                    <span className="row">
+                      {!d.isOfflinePos && <Button onClick={() => setMakeOffline(d)}>Jadikan Tablet POS offline</Button>}
+                      <Button variant="danger" onClick={() => setRevoke(d)}>
+                        Cabut
+                      </Button>
+                    </span>
                   )}
                 </li>
               ))}
@@ -98,6 +112,53 @@ export function DevicesPage() {
         }}
         onClose={() => setRevoke(null)}
       />
+      <ConfirmDialog
+        open={!!makeOffline}
+        title={`Jadikan ${makeOffline?.name ?? ''} Tablet POS offline?`}
+        message={
+          <div className="stack">
+            <p>Hanya satu tablet yang bisa dipakai kasir saat internet mati. {currentOffline ? `"${currentOffline.name}" tidak lagi bisa bekerja offline.` : ''}</p>
+            {currentOffline && (currentOffline.pendingCount ?? 0) > 0 && (
+              <Alert tone="warning">
+                "{currentOffline.name}" masih punya {currentOffline.pendingCount} aksi yang belum terkirim (laporan terakhir). Antrean itu tetap dikirim otomatis begitu tablet tersebut tersambung internet; jangan hapus data
+                browsernya.
+              </Alert>
+            )}
+            <p className="muted small">Setelah ini, buka tablet baru saat internet menyala dan minta tiap karyawan masuk dengan PIN sekali, supaya mereka bisa masuk di tablet itu saat internet mati.</p>
+          </div>
+        }
+        confirmLabel="Jadikan Tablet POS offline"
+        onConfirm={async () => {
+          if (!makeOffline) return;
+          await api.post(`/devices/${makeOffline.id}/offline-pos`);
+          toast(`${makeOffline.name} sekarang Tablet POS offline.`);
+          list.reload();
+          await refresh();
+        }}
+        onClose={() => setMakeOffline(null)}
+      />
     </>
+  );
+}
+
+/** Status sinkron tablet: kapan terakhir tersambung, antrean, masalah yang menunggu Owner. */
+function SyncLine({ d }: { d: DeviceRow }) {
+  if (d.revokedAt) return null;
+  if (!d.lastSyncAt && !d.isOfflinePos && d.openIssues === 0) return null;
+  return (
+    <span className="small">
+      {d.lastSyncAt ? `Sinkron terakhir ${formatDateTime(d.lastSyncAt)}` : 'Belum pernah sinkron'}
+      {d.pendingCount ? ` · ${d.pendingCount} aksi belum terkirim` : ''}
+      {d.appVersion ? ` · versi ${d.appVersion}` : ''}
+      {d.openIssues > 0 && (
+        <>
+          {' · '}
+          <Link to="/sinkron">
+            <Badge tone="danger">{d.openIssues} perlu dicek</Badge>
+          </Link>
+        </>
+      )}
+      {d.lastSyncError && <span className="muted"> · gangguan terakhir: {d.lastSyncError}</span>}
+    </span>
   );
 }

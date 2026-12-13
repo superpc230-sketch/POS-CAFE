@@ -2,13 +2,15 @@
 
 Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mode di satu tablet POS, data utama di VPS.
 
-> **Status: Fase 1 (POS online) selesai dibangun dan lulus tes otomatis.** Menunggu pemeriksaan dan persetujuan Owner sebelum Fase 2 (kasir saat internet mati) dimulai.
+> **Status: Fase 2 (kasir saat internet mati) selesai dibangun dan lulus tes otomatis.** Menunggu pemeriksaan dan persetujuan Owner sebelum Fase 3 (stok & pembelian) dimulai.
+>
+> Fase 2 berisi: satu **Tablet POS offline** yang tetap bisa dipakai kasir saat internet mati (pesan, antrean, batal, diskon, bayar tunai, cetak), masuk dengan PIN tanpa internet, antrean di tablet yang terkirim otomatis dan aman dikirim ulang (tidak dobel), QRIS nonaktif saat offline, penanda sinkron (online/offline, antrean, sinkron terakhir), menu **Sinkron Tablet** untuk Owner memeriksa konflik tanpa ada data yang ditimpa, serta status tablet di menu Tablet POS dan Laporan.
 >
 > Fase 1 berisi: meja & lantai, menu & riwayat harga, layar kasir terpadu (meja | tagihan | antrean makanan & minuman), pesanan tambahan, pindah meja, takeaway, batal item dengan alasan, diskon dengan alasan, bayar tunai (kembalian tanpa pembulatan), QRIS yang dicek manual, split, cetak tagihan/struk 58/80 mm dengan tanda cetak ulang, riwayat hanya-baca, laporan penjualan harian & laporan pembatalan, Tablet POS bersama dengan PIN ganti pengguna.
 >
 > Fase 0 (fondasi) berisi: pendaftaran Owner pertama, login aman, akun karyawan dengan password sementara, hak akses, sesi login yang bisa dicabut, catatan aktivitas yang tidak bisa diubah, pengaturan, PWA, Docker + HTTPS, dan backup harian terenkripsi yang sudah diuji pemulihannya.
 >
-> Keputusan sementara yang perlu dicek Owner: [08 — bagian PROPOSED Fase 1](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-1-proposed--mohon-dicek-owner).
+> Keputusan sementara yang perlu dicek Owner: [08 — PROPOSED Fase 1](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-1-proposed--mohon-dicek-owner) dan [PROPOSED Fase 2](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-2-proposed--mohon-dicek-owner).
 
 ## Isi repository
 
@@ -23,10 +25,10 @@ Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mo
 | [`docs/analisis/06-risiko-teknis.md`](docs/analisis/06-risiko-teknis.md) | Risiko teknis dan penanganannya |
 | [`docs/analisis/07-fase-deliverable-acceptance.md`](docs/analisis/07-fase-deliverable-acceptance.md) | Fase, deliverable, acceptance test |
 | [`docs/analisis/08-keputusan-yang-dibutuhkan.md`](docs/analisis/08-keputusan-yang-dibutuhkan.md) | **Pertanyaan untuk Owner** |
-| [`docs/runbook.md`](docs/runbook.md) | **Panduan operasional**: pasang di VPS, domain/HTTPS, Owner pertama, tablet kasir & PIN, cetak struk, backup/restore, update, rollback, pemulihan akun Owner |
+| [`docs/runbook.md`](docs/runbook.md) | **Panduan operasional**: pasang di VPS, domain/HTTPS, Owner pertama, tablet kasir & PIN, kasir saat internet mati, cetak struk, backup/restore, update, rollback, pemulihan akun Owner |
 | [`design-system/`](design-system/README.md) | Design system warna dasar #FDEB9E: token, panduan, pratinjau visual |
 | `apps/api/` | Server API (Node.js + Fastify + PostgreSQL). Migrasi database berversi di `apps/api/drizzle/` |
-| `apps/web/` | Tampilan web/PWA (React). Tes browser di `apps/web/e2e/` |
+| `apps/web/` | Tampilan web/PWA (React). Mesin offline (IndexedDB + antrean sinkron) di `apps/web/src/offline/`. Tes browser di `apps/web/e2e/` |
 | `packages/shared/` | Aturan bersama server & tampilan: daftar izin, validasi isian, bentuk data |
 | `infra/`, `compose.yaml`, `Dockerfile` | Docker Compose, Caddy (HTTPS), layanan backup (restic), skrip update |
 | `.github/workflows/ci.yml` | Pemeriksaan otomatis di GitHub: typecheck, tes, build, Docker, pemindai secret |
