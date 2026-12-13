@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import type { FloorRow, OpenSessionSummary, PosBoardResponse, TableRow, TableStatus } from '@pos/shared';
 import { Icon } from '../../components/icons';
 import { Button, EmptyState } from '../../components/ui';
+import { formatTime } from '../../lib/format';
 import { rp } from './common';
 
 const STATUS: Record<TableStatus, { label: string; cls: string }> = {
@@ -56,13 +57,18 @@ export function TablesPane({
                   type="button"
                   className={`tile ${st.cls}${selected ? ' selected' : ''}`}
                   aria-pressed={selected}
-                  aria-label={`Meja ${t.code}, ${st.label}${t.openSession ? `, ${rp(t.openSession.total)}` : ''}`}
+                  aria-label={`Meja ${t.code}, ${st.label}${t.openSession ? `, ${rp(t.openSession.total)}` : ''}${t.booking ? `, booking jam ${formatTime(t.booking.startAt)}` : ''}`}
                   onClick={() => onTable(t)}
                 >
                   <span className="code">{t.code}</span>
                   <span className="st">{st.label}</span>
                   {t.openSession && <span className="amt num">{rp(t.openSession.total)}</span>}
                   {t.openSession && t.openSession.pendingQris > 0 && <span className="tile-flag">QRIS</span>}
+                  {t.booking && (
+                    <span className="tile-booking" title={`Booking ${t.booking.code}: ${t.booking.customerName}`}>
+                      <Icon name="calendar" /> {formatTime(t.booking.startAt)}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -109,6 +115,9 @@ export function TablesPane({
         </span>
         <span>
           <i className="occupied" /> Terisi
+        </span>
+        <span>
+          <i className="reserved" /> Dipesan (booking)
         </span>
         <span>
           <i className="cleaning" /> Perlu dibersihkan

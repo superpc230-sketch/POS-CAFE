@@ -335,7 +335,8 @@ export type PurchaseRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'RECEI
 export type ReceiptAmountStatus = 'PENDING' | 'FINAL';
 export type OpnameStatus = 'COUNTING' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
 export type RecipeStatus = 'DRAFT' | 'APPROVED' | 'RETIRED';
-export type FilePurpose = 'RECEIPT_PHOTO' | 'WASTE_PHOTO' | 'FINANCE_PROOF';
+/** Fase 5: BOOKING_PROOF = bukti DP (screenshot transfer/QRIS), DAMAGE_PHOTO = foto kerusakan aset. */
+export type FilePurpose = 'RECEIPT_PHOTO' | 'WASTE_PHOTO' | 'FINANCE_PROOF' | 'BOOKING_PROOF' | 'DAMAGE_PHOTO';
 
 export const PURCHASE_STATUS_LABEL: Record<PurchaseRequestStatus, string> = {
   PENDING: 'Menunggu persetujuan',
@@ -585,7 +586,7 @@ export const opnameDecisionSchema = z.object(decisionShape).superRefine(refineDe
 export const FILE_MAX_BYTES = 2 * 1024 * 1024;
 export const FILE_MIMES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const fileUploadSchema = z.object({
-  purpose: z.enum(['RECEIPT_PHOTO', 'WASTE_PHOTO', 'FINANCE_PROOF']),
+  purpose: z.enum(['RECEIPT_PHOTO', 'WASTE_PHOTO', 'FINANCE_PROOF', 'BOOKING_PROOF', 'DAMAGE_PHOTO']),
   mime: z.enum(FILE_MIMES, { error: 'Format foto harus JPG, PNG, atau WEBP.' }),
   dataBase64: z
     .string()

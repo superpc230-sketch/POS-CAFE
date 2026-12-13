@@ -14,6 +14,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import {
   CASH_MOVEMENT_LABEL,
   cashPartsFromMovements,
+  depositMoneySource,
   closingResult,
   creditOf,
   debitOf,
@@ -22,6 +23,9 @@ import {
   journalForCashOpening,
   journalForClosingDifference,
   journalForClosingReview,
+  journalForDepositForfeited,
+  journalForDepositReceived,
+  journalForDepositRefund,
   journalForLateCashChange,
   journalForPayment,
   journalForPettySettlement,
@@ -35,6 +39,7 @@ import {
   type CashMovementKind,
   type CashPeriodView,
   type ClosingRow,
+  type DepositMethod,
   type JournalLine,
   type PettyPurpose,
   type PettyRow,
@@ -318,7 +323,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
   };
 
   // 1. Pembayaran tagihan diterima / dibatalkan.
-  const pays = await tx.execute<{ id: string; method: 'CASH' | 'QRIS'; amount: string; created_at: Date; status: string; cancelled_at: Date | null; bill_no: string; received: boolean }>(sql`
+  const pays = await tx.execute<{ id: string; method: 'CASH' | 'QRIS' | 'DEPOSIT'; amount: string; created_at: Date; status: string; cancelled_at: Date | null; bill_no: string; received: boolean }>(sql`
     select p.id, p.method, p.amount, p.created_at, p.status, p.cancelled_at, s.bill_no,
       exists (select 1 from journal_entries j where j.source_type = 'payment' and j.source_id = p.id and j.kind = 'RECEIVED') as received
     from payments p join table_sessions s on s.id = p.session_id
@@ -326,7 +331,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
       and (${notPosted('payment', 'p.id', 'RECEIVED')} or (p.status = 'CANCELLED' and ${notPosted('payment', 'p.id', 'CANCELLED')}))
     order by p.created_at`);
   for (const p of pays) {
-    const label = p.method === 'CASH' ? 'tunai' : 'QRIS';
+    const label = p.method === 'CASH' ? 'tunai' : p.method === 'QRIS' ? 'QRIS' : 'DP booking';
     if (!p.received) {
       await post(() => ({ sourceType: 'payment', sourceId: p.id, kind: 'RECEIVED', occurredAt: toDate(p.created_at), memo: `Pembayaran ${label} tagihan ${p.bill_no}`, lines: journalForPayment({ method: p.method, amount: num(p.amount) }) }));
     }
@@ -336,8 +341,8 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
   }
 
   // 2. Tagihan lunas → pendapatan (makanan/minuman), diskon, pajak.
-  const sales = await tx.execute<{ id: string; bill_no: string; closed_at: Date; subtotal: string; discount_total: string; tax_amount: string; total: string; drink: string }>(sql`
-    select s.id, s.bill_no, s.closed_at, s.subtotal, s.discount_total, s.tax_amount, s.total,
+  const sales = await tx.execute<{ id: string; bill_no: string; closed_at: Date; subtotal: string; discount_total: string; tax_amount: string; charge_total: string; total: string; drink: string }>(sql`
+    select s.id, s.bill_no, s.closed_at, s.subtotal, s.discount_total, s.tax_amount, s.charge_total, s.total,
       coalesce((select sum((i.qty - i.cancelled_qty) * i.unit_price_snapshot) from order_items i where i.session_id = s.id and i.station = 'DRINK'), 0) as drink
     from table_sessions s
     where s.outlet_id = ${outletId} and s.status = 'PAID' and ${notPosted('table_session', 's.id', 'SALE')}
@@ -351,7 +356,14 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
       kind: 'SALE',
       occurredAt: toDate(s.closed_at),
       memo: `Penjualan tagihan ${s.bill_no}`,
-      lines: journalForSale({ foodGross: subtotal - drink, drinkGross: drink, discountTotal: num(s.discount_total), taxAmount: num(s.tax_amount), total: num(s.total) }),
+      lines: journalForSale({
+        foodGross: subtotal - drink,
+        drinkGross: drink,
+        discountTotal: num(s.discount_total),
+        taxAmount: num(s.tax_amount),
+        chargeTotal: num(s.charge_total),
+        total: num(s.total),
+      }),
     }));
   }
 
@@ -493,6 +505,40 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
       }));
     }
   }
+  // 9. DP booking non-tunai (transfer/QRIS) setelah diverifikasi → uang muka pelanggan (liabilitas), bukan penjualan.
+  //    DP tunai dibukukan lewat buku kas laci (BOOKING_DP / BOOKING_DP_VOID) di langkah 5.
+  const deps = await tx.execute<{ id: string; no: string; method: DepositMethod; amount: string; verified_at: Date; code: string }>(sql`
+    select d.id, d.no, d.method, d.amount, d.verified_at, b.code from booking_deposits d join bookings b on b.id = d.booking_id
+    where d.outlet_id = ${outletId} and d.status = 'VERIFIED' and d.method <> 'CASH' and ${notPosted('booking_deposit', 'd.id', 'RECEIVED')}
+    order by d.verified_at`);
+  for (const d of deps) {
+    await post(() => ({
+      sourceType: 'booking_deposit',
+      sourceId: d.id,
+      kind: 'RECEIVED',
+      occurredAt: toDate(d.verified_at),
+      memo: `DP ${d.no} booking ${d.code}`,
+      lines: journalForDepositReceived({ amount: num(d.amount), source: depositMoneySource(d.method) }),
+    }));
+  }
+
+  // 10. Keputusan Owner atas sisa DP: hangus → pendapatan pembatalan booking; dikembalikan lewat transfer.
+  //     Pengembalian tunai dari laci dibukukan lewat buku kas laci (BOOKING_REFUND).
+  const settles = await tx.execute<{ id: string; kind: 'REFUND' | 'FORFEIT'; method: string | null; amount: string; decided_at: Date; code: string }>(sql`
+    select st.id, st.kind, st.method, st.amount, st.decided_at, b.code from booking_deposit_settlements st join bookings b on b.id = st.booking_id
+    where st.outlet_id = ${outletId} and (st.kind = 'FORFEIT' or st.method = 'TRANSFER') and ${notPosted('booking_settlement', 'st.id', sql`st.kind`)}
+    order by st.decided_at`);
+  for (const st of settles) {
+    await post(() => ({
+      sourceType: 'booking_settlement',
+      sourceId: st.id,
+      kind: st.kind,
+      occurredAt: toDate(st.decided_at),
+      memo: st.kind === 'FORFEIT' ? `DP booking ${st.code} hangus` : `DP booking ${st.code} dikembalikan (transfer)`,
+      lines: st.kind === 'FORFEIT' ? journalForDepositForfeited({ amount: num(st.amount) }) : journalForDepositRefund({ amount: num(st.amount), source: 'BANK' }),
+    }));
+  }
+
   const reviews = await tx.execute<{ id: string; amount: string; reviewed_at: Date; seq: number }>(sql`
     select r.id, r.amount, r.reviewed_at, cp.seq from cash_closing_reviews r join cash_periods cp on cp.id = r.period_id
     where cp.outlet_id = ${outletId} and ${notPosted('cash_review', 'r.id', 'REVIEW')}`);

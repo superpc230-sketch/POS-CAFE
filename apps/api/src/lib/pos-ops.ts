@@ -14,6 +14,7 @@ import { cancelReasonLabel, formatRupiah, paymentMethodLabel, paymentSummary, pe
 import type { Tx } from '../db/client';
 import {
   billDiscounts,
+  bookingEvents,
   diningTables,
   floors,
   itemCancellations,
@@ -579,6 +580,10 @@ export async function cancelPayment(tx: Tx, a: Actor, paymentId: string, reason:
   requireOpen(session);
   if (payment.status === 'CANCELLED') throw conflict('ALREADY_CANCELLED', 'Pembayaran ini sudah dibatalkan.');
   await tx.update(payments).set({ status: 'CANCELLED', cancelledAt: a.at, cancelledBy: a.userId, cancelReason: reason }).where(eq(payments.id, payment.id));
+  if (payment.bookingId) {
+    // DP booking yang dipakai di tagihan kembali menjadi sisa DP (Fase 5).
+    await tx.insert(bookingEvents).values({ id: newId(), bookingId: payment.bookingId, kind: 'DEPOSIT_UNAPPLIED', note: `${fmtRp(payment.amount)} dari tagihan ${session.billNo} · ${reason}`, by: a.userId, at: a.at });
+  }
   await writeAudit(tx, a, {
     action: 'pos.payment.cancelled',
     entityType: 'payment',

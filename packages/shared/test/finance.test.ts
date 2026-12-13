@@ -117,7 +117,7 @@ describe('kas laci & closing', () => {
       { kind: 'CASH_ADD', amount: 200000 },
       { kind: 'CASH_OUT', amount: -1000000 },
     ]);
-    expect(parts).toEqual({ opening: 500000, cashSales: 1250000, cashExpenses: 105000, cashRefunds: 0, ownerWithdrawals: 300000, depositsAndAdjustments: -800000 });
+    expect(parts).toEqual({ opening: 500000, cashSales: 1250000, cashExpenses: 105000, cashRefunds: 0, ownerWithdrawals: 300000, depositsAndAdjustments: -800000, bookingDeposits: 0 });
     expect(expectedCash(parts)).toBe(500000 + 1250000 - 105000 - 0 - 300000 - 800000);
   });
   it('penarikan Owner = prive (bukan biaya); setoran dari Owner = modal', () => {

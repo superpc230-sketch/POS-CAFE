@@ -188,7 +188,8 @@ function ExpectedCard({ period }: { period: CashPeriodView }) {
           <SumRow label="Saldo awal" value={rp(x.opening)} />
           <SumRow label="+ Penjualan tunai" sub={`${period.cashSalesCount} pembayaran`} value={signedRp(x.cashSales)} />
           <SumRow label="− Uang belanja & penggantian" value={signedRp(-x.cashExpenses)} />
-          <SumRow label="− Refund tunai" sub="belum ada fitur refund" value={signedRp(-x.cashRefunds)} />
+          <SumRow label="+ DP booking tunai" value={signedRp(x.bookingDeposits ?? 0)} />
+          <SumRow label="− Pengembalian DP tunai" value={signedRp(-x.cashRefunds)} />
           <SumRow label="− Penarikan Owner" value={signedRp(-x.ownerWithdrawals)} />
           <SumRow label="± Tambah / pindah uang" value={signedRp(x.depositsAndAdjustments)} />
           <SumRow label="Uang seharusnya di laci" value={rp(period.expected)} strong />

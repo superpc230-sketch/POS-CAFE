@@ -28,7 +28,8 @@ export const PAYMENT_METHODS = [
   { value: 'CASH', label: 'Tunai' },
   { value: 'QRIS', label: 'QRIS' },
 ] as const;
-export const paymentMethodLabel = (m: string) => PAYMENT_METHODS.find((x) => x.value === m)?.label ?? m;
+/** DEPOSIT = DP booking yang dipakai sebagai pembayaran terdahulu (Fase 5). Tidak dipilih di dialog bayar. */
+export const paymentMethodLabel = (m: string) => (m === 'DEPOSIT' ? 'DP booking' : (PAYMENT_METHODS.find((x) => x.value === m)?.label ?? m));
 
 export const textSchema = (min: number, max: number, minMsg = 'Wajib diisi.') => z.string().trim().min(min, minMsg).max(max, `Maksimal ${max} karakter.`);
 export const optionalTextSchema = (max: number) =>

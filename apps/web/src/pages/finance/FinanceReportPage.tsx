@@ -115,6 +115,7 @@ function ProfitLoss({ d }: { d: FinanceReportResponse }) {
       <div className="sum-list" aria-label="Laba rugi">
         <SumRow label="Penjualan makanan" value={money(pl.foodSales)} />
         <SumRow label="Penjualan minuman" value={money(pl.drinkSales)} />
+        {pl.karaokeSales !== '0.00' && <SumRow label="Biaya ekstensi karaoke" value={money(pl.karaokeSales)} />}
         <SumRow label="Diskon" value={neg(pl.discounts)} />
         <SumRow label="Penjualan bersih" value={money(pl.netSales)} strong />
         <SumRow label="HPP (modal bahan terjual)" value={neg(pl.cogs)} />

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { deriveBoard, type MenuResponse, type OrderItemView, type PaymentView, type PosBoardResponse, type QueueItem, type SessionDetail, type TableRow } from '@pos/shared';
 import { api, ApiError, errorMessage } from '../../lib/api';
-import { useAuth, useMe } from '../../lib/auth';
+import { canAny, useAuth, useMe } from '../../lib/auth';
+import { Link } from 'react-router';
 import type { PosEngine } from '../../offline/engine';
 import { localActions, PosActionsContext, remoteActions, usePosActions } from './actions';
 import { formatTime } from '../../lib/format';
 import { usePoll } from '../../lib/poll';
 import { Icon } from '../../components/icons';
-import { Alert, Badge, Button, EmptyState, Modal, Spinner, useLoad, useToast } from '../../components/ui';
+import { Alert, Badge, Button, ConfirmDialog, EmptyState, Modal, Spinner, useLoad, useToast } from '../../components/ui';
+import { newClientId } from '../../lib/ids';
 import { BillView } from './BillView';
 import { DiscountForm } from './DiscountForm';
 import { ItemDialog } from './ItemDialog';
@@ -22,6 +24,7 @@ import { placeOf, ReasonDialog, rp, usePosPerms } from './common';
 type Dialog =
   | { type: 'order'; target: OrderTarget }
   | { type: 'pay' }
+  | { type: 'deposit' }
   | { type: 'item'; item: OrderItemView }
   | { type: 'billDiscount' }
   | { type: 'removeDiscount'; discountId: string }
@@ -145,6 +148,8 @@ function PosScreen({ board, menu, useDetail }: { board: BoardSource; menu: MenuS
   const tables = useMemo(() => board.data?.floors.flatMap((f) => f.tables.map((t) => ({ ...t, floorName: f.name }))) ?? [], [board.data]);
   const selectedTable = sel.tableId ? (tables.find((t) => t.id === sel.tableId) ?? null) : null;
   const sessionId = sel.sessionId ?? selectedTable?.openSession?.id ?? null;
+  const reservedNow = !!selectedTable?.booking?.lockedNow && !selectedTable.openSession;
+  const canBooking = canAny(me, ['booking.manage', 'karaoke.operate']);
   const detailPoll = useDetail(sessionId, perms.viewBill);
   const detail = detailPoll.data && detailPoll.data.id === sessionId ? detailPoll.data : null;
   // Tagihan yang dipilih hilang dan meja sudah dipakai tagihan lain (mis. aksi tablet ditolak
@@ -265,16 +270,25 @@ function PosScreen({ board, menu, useDetail }: { board: BoardSource; menu: MenuS
                   <div className="bill-head">
                     <div className="t">Meja {selectedTable.code}</div>
                     <div className="m">
-                      {selectedTable.floorName} · {selectedTable.needsCleaning ? 'Perlu dibersihkan' : 'Kosong'}
+                      {selectedTable.floorName} · {reservedNow ? 'Dipesan' : selectedTable.needsCleaning ? 'Perlu dibersihkan' : 'Kosong'}
                     </div>
                   </div>
                   <div className="bill-items bill-free">
+                    {selectedTable.booking && (
+                      <Alert tone={reservedNow ? 'warning' : 'info'} title={reservedNow ? 'Meja ini sedang dipesan' : 'Ada booking hari ini'}>
+                        {selectedTable.booking.code} · {selectedTable.booking.customerName} · {formatTime(selectedTable.booking.startAt)}–{formatTime(selectedTable.booking.endAt)}.{' '}
+                        {reservedNow
+                          ? 'Saat pelanggan datang, buka tagihannya dari menu Booking (tombol “Pelanggan datang”).'
+                          : 'Meja boleh dipakai sekarang, tetapi harus kosong sebelum waktu persiapan booking.'}{' '}
+                        {canBooking && <Link to="/booking">Buka menu Booking</Link>}
+                      </Alert>
+                    )}
                     {selectedTable.needsCleaning && (
                       <Alert tone="warning" title="Meja ini perlu dibersihkan">
                         Tanda ini hilang otomatis saat meja dipakai lagi.
                       </Alert>
                     )}
-                    {perms.order && (
+                    {perms.order && !reservedNow && (
                       <Button
                         variant="primary"
                         className="btn-pos"
@@ -343,6 +357,7 @@ function PosScreen({ board, menu, useDetail }: { board: BoardSource; menu: MenuS
                     onOrder={() => setDialog({ type: 'order', target: { sessionId: detail.id, title: placeOf(detail) } })}
                     onDiscount={() => setDialog({ type: 'billDiscount' })}
                     onPay={() => setDialog({ type: 'pay' })}
+                    onDeposit={() => setDialog({ type: 'deposit' })}
                     onSettleZero={() => void run('settle', async () => apply(await actions.settleZero(detail.id)))}
                     onPrint={(kind) => void run(`print-${kind}`, () => print(kind))}
                     onNeedsCleaning={
@@ -395,6 +410,31 @@ function PosScreen({ board, menu, useDetail }: { board: BoardSource; menu: MenuS
           onPrint={(d) => print('RECEIPT', d.id)}
           onNeedsCleaning={async (d) => {
             if (d.table) await setCleaning(d.table.id, true);
+          }}
+        />
+      )}
+      {dialog?.type === 'deposit' && detail?.booking && (
+        <ConfirmDialog
+          open
+          title="Pakai DP booking?"
+          message={
+            <div className="stack">
+              <p>
+                DP booking {detail.booking.code} ({detail.booking.customerName}) dipakai untuk membayar tagihan ini sebesar{' '}
+                <b>{rp(Math.min(detail.booking.depositAvailable, detail.payment.remaining))}</b>.
+              </p>
+              <p className="muted small">
+                DP dicatat sebagai pembayaran (bukan diskon). Bila tagihan lebih besar, sisanya dibayar tunai/QRIS. Bila DP lebih besar, sisa DP diputuskan Owner di menu
+                Booking.
+              </p>
+            </div>
+          }
+          confirmLabel="Pakai DP"
+          onClose={() => setDialog(null)}
+          onConfirm={async () => {
+            const d = await actions.applyDeposit(detail.id, { paymentId: newClientId(), expectedTotal: detail.totals.total });
+            apply(d);
+            toast(d.status === 'PAID' ? 'DP dipakai. Tagihan lunas.' : `DP dipakai. Sisa tagihan ${rp(d.payment.remaining)}.`);
           }}
         />
       )}
@@ -504,6 +544,7 @@ function BillActions({
   onOrder,
   onDiscount,
   onPay,
+  onDeposit,
   onSettleZero,
   onPrint,
   onNeedsCleaning,
@@ -514,11 +555,13 @@ function BillActions({
   onOrder: () => void;
   onDiscount: () => void;
   onPay: () => void;
+  onDeposit: () => void;
   onSettleZero: () => void;
   onPrint: (kind: PrintKind) => void;
   onNeedsCleaning: (() => void) | undefined;
 }) {
   const hasActive = detail.items.some((i) => i.activeQty > 0);
+  const depositUsable = detail.status === 'OPEN' && hasActive ? Math.min(detail.booking?.depositAvailable ?? 0, detail.payment.remaining) : 0;
   if (detail.status === 'PAID') {
     return (
       <div className="bill-actions">
@@ -549,6 +592,11 @@ function BillActions({
       <Button icon="print" busy={busy === 'print-BILL'} onClick={() => onPrint('BILL')} disabled={!hasActive}>
         Cetak tagihan
       </Button>
+      {perms.pay && depositUsable > 0 && (
+        <Button variant="secondary" className="span-all" icon="wallet" onClick={onDeposit}>
+          Pakai DP booking {rp(depositUsable)}
+        </Button>
+      )}
       {perms.pay &&
         (hasActive && detail.totals.total === 0 ? (
           <Button variant="primary" className="btn-pos span-all" busy={busy === 'settle'} onClick={onSettleZero}>

@@ -28,6 +28,7 @@ import { writeAudit } from '../lib/audit';
 import { actorFromRequest } from '../lib/actor';
 import { setTableCleaning } from '../lib/pos-ops';
 import { isUniqueViolation, userNames } from '../lib/pos';
+import { tableReservations } from '../lib/booking';
 
 type IdParams = { Params: { id: string } };
 const OWNER = { config: { access: 'owner' as const } };
@@ -92,6 +93,7 @@ export async function loadFloors(db: DbOrTx, outletId: string, includeInactive: 
     .from(tableSessions)
     .where(and(eq(tableSessions.outletId, outletId), eq(tableSessions.status, 'OPEN'), eq(tableSessions.kind, 'DINE_IN')));
   const byTable = new Map(open.map((o) => [o.tableId!, o]));
+  const reservations = await tableReservations(db, outletId);
   return fl.map((f) => ({
     id: f.id,
     name: f.name,
@@ -101,6 +103,7 @@ export async function loadFloors(db: DbOrTx, outletId: string, includeInactive: 
       .filter((t) => t.floorId === f.id)
       .map((t) => {
         const o = byTable.get(t.id);
+        const r = reservations.get(t.id);
         return {
           id: t.id,
           floorId: t.floorId,
@@ -108,7 +111,10 @@ export async function loadFloors(db: DbOrTx, outletId: string, includeInactive: 
           sortOrder: t.sortOrder,
           isActive: t.isActive,
           needsCleaning: t.needsCleaning,
-          status: o ? 'OCCUPIED' : t.needsCleaning ? 'NEEDS_CLEANING' : 'AVAILABLE',
+          status: o ? 'OCCUPIED' : r?.lockedNow ? 'RESERVED' : t.needsCleaning ? 'NEEDS_CLEANING' : 'AVAILABLE',
+          booking: r
+            ? { bookingId: r.bookingId, code: r.code, customerName: r.customerName, startAt: r.startAt.toISOString(), endAt: r.endAt.toISOString(), lockedNow: r.lockedNow }
+            : null,
           openSession: o
             ? {
                 id: o.id,

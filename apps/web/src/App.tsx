@@ -36,6 +36,10 @@ import { RecipeEditorPage, RecipesPage } from './pages/stock/RecipesPage';
 import { StockItemPage } from './pages/stock/StockItemPage';
 import { StockPage } from './pages/stock/StockPage';
 import { WastePage } from './pages/stock/WastePage';
+import { AssetsPage } from './pages/booking/AssetsPage';
+import { BookingPage } from './pages/booking/BookingPage';
+import { bkPerms, type BkPerms } from './pages/booking/common';
+import { KaraokePage } from './pages/booking/KaraokePage';
 
 function OwnerOnly({ children }: { children: ReactNode }) {
   const me = useMe();
@@ -63,6 +67,12 @@ function RequireInv({ allow, children }: { allow: (p: InvPerms) => boolean; chil
 function RequireFin({ allow, children }: { allow: (p: FinPerms) => boolean; children: ReactNode }) {
   const me = useMe();
   return allow(finPerms(me)) ? <>{children}</> : <NoAccess />;
+}
+
+/** Halaman Booking, Karaoke & Aset: syarat sama dengan pemeriksaan di server. */
+function RequireBk({ allow, children }: { allow: (p: BkPerms) => boolean; children: ReactNode }) {
+  const me = useMe();
+  return allow(bkPerms(me)) ? <>{children}</> : <NoAccess />;
 }
 
 const KASIR = ['pos.order.manage', 'pos.queue.check', 'pos.payment.take'] as const;
@@ -152,6 +162,10 @@ function AppRoutes() {
         <Route path="/kas/closing" element={<RequireFin allow={(p) => p.closingsPage}><ClosingsPage /></RequireFin>} />
         <Route path="/kas/penggantian" element={<RequireFin allow={(p) => p.reimbPage}><ReimbursementsPage /></RequireFin>} />
         <Route path="/kas/laporan" element={<RequireFin allow={(p) => p.reportPage}><FinanceReportPage /></RequireFin>} />
+        <Route path="/booking" element={<RequireBk allow={(p) => p.bookingPage}><BookingPage key="jadwal" /></RequireBk>} />
+        <Route path="/booking/perlu-tindakan" element={<RequireBk allow={(p) => p.bookingPage}><BookingPage key="tindakan" attention /></RequireBk>} />
+        <Route path="/booking/karaoke" element={<RequireBk allow={(p) => p.karaokePage}><KaraokePage /></RequireBk>} />
+        <Route path="/booking/aset" element={<RequireBk allow={(p) => p.assetPage}><AssetsPage /></RequireBk>} />
         <Route path="/akun" element={<AccountPage />} />
         <Route path="/setup" element={<Navigate to="/" replace />} />
         <Route path="/masuk" element={<Navigate to="/" replace />} />

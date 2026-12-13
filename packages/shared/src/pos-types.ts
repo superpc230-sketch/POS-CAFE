@@ -7,7 +7,9 @@ import type { StockWarning } from './inventory-types';
 export type TableStatus = 'AVAILABLE' | 'OCCUPIED' | 'RESERVED' | 'NEEDS_CLEANING';
 export type SessionStatus = 'OPEN' | 'PAID' | 'CANCELLED';
 export type SessionKind = 'DINE_IN' | 'TAKEAWAY';
-export type PaymentMethod = 'CASH' | 'QRIS';
+export type PaymentMethod = 'CASH' | 'QRIS' | 'DEPOSIT';
+/** Cara bayar yang dipilih kasir di dialog bayar (DP booking dipakai dari tombol tersendiri). */
+export type TenderMethod = 'CASH' | 'QRIS';
 
 export interface OpenSessionSummary {
   id: string;
@@ -33,6 +35,18 @@ export interface TableRow {
   needsCleaning: boolean;
   status: TableStatus;
   openSession: OpenSessionSummary | null;
+  /** Booking Confirmed yang mengunci meja ini sekarang atau nanti hari ini (Fase 5). Hanya dari server. */
+  booking?: TableBookingInfo | null;
+}
+
+export interface TableBookingInfo {
+  bookingId: string;
+  code: string;
+  customerName: string;
+  startAt: string;
+  endAt: string;
+  /** true = kunci slot (termasuk waktu persiapan) sedang berlaku. */
+  lockedNow: boolean;
 }
 
 export interface FloorRow {
@@ -166,6 +180,25 @@ export interface CheckView {
   at: string;
 }
 
+/** Biaya tambahan di tagihan (Fase 5: ekstensi karaoke). */
+export interface ChargeView {
+  id: string;
+  kind: 'KARAOKE_EXTENSION';
+  label: string;
+  amount: number;
+  byName: string | null;
+  at: string;
+}
+
+/** Booking yang ditautkan ke tagihan ini (Fase 5). */
+export interface SessionBookingInfo {
+  id: string;
+  code: string;
+  customerName: string;
+  /** DP terverifikasi yang belum dipakai/dikembalikan/hangus. */
+  depositAvailable: number;
+}
+
 export interface PrintView {
   id: string;
   kind: 'BILL' | 'RECEIPT';
@@ -198,12 +231,16 @@ export interface SessionDetail {
   moves: MoveView[];
   checks: CheckView[];
   prints: PrintView[];
+  /** Biaya tambahan (ekstensi karaoke). Bisa tidak ada di salinan tablet lama → anggap kosong. */
+  charges?: ChargeView[];
+  booking?: SessionBookingInfo | null;
   totals: {
     subtotal: number;
     itemDiscount: number;
     billDiscount: number;
     discountTotal: number;
     taxAmount: number;
+    chargeTotal: number;
     total: number;
     cancelledValue: number;
   };

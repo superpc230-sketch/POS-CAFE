@@ -335,6 +335,9 @@ a.list-row:hover, button.list-row:hover { background: var(--color-background-sur
 .legend i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--color-border-input); display: inline-block; background: var(--color-table-status-available-background); }
 .legend i.occupied { background: var(--color-table-status-occupied-background); border-color: var(--color-brand-600); }
 .legend i.cleaning { background: var(--color-table-status-needs-cleaning-background); border-color: var(--color-feedback-warning-border); }
+.legend i.reserved { background: var(--color-table-status-reserved-background); border-color: var(--color-feedback-info-border); }
+.tile-booking { position: absolute; top: 4px; left: 4px; display: inline-flex; align-items: center; gap: 2px; font-size: 10px; font-weight: var(--font-weight-bold); padding: 1px 4px; border-radius: var(--radius-sm); background: var(--color-feedback-info-background); color: var(--color-feedback-info-text); border: 1px solid var(--color-feedback-info-border); }
+.tile-booking .i { width: 10px; height: 10px; }
 
 .bill { background: var(--color-background-surface); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .bill > .empty { margin: auto; }
@@ -592,3 +595,19 @@ details.card > summary { cursor: pointer; font-weight: var(--font-weight-semibol
 .sum-total { font-weight: var(--font-weight-semibold); border-bottom: none; border-top: 1.5px solid var(--color-border-default); padding-top: var(--space-2); }
 .sum-row .indent { padding-left: var(--space-4); color: var(--color-text-secondary); font-size: var(--font-size-sm); }
 .table tr.entry-start td { border-top: 1.5px solid var(--color-border-default); }
+
+/* ---------- Booking, Karaoke & Aset (Fase 5) ---------- */
+.group-title { font-size: var(--font-size-md); margin: 0; }
+.bk-time { display: flex; flex-direction: column; align-items: center; min-width: 56px; font-weight: var(--font-weight-bold); font-size: var(--font-size-lg); line-height: 1.1; }
+.bk-time small { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-text-secondary); }
+.slot-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--font-size-sm); }
+.slot-list li { padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--color-feedback-info-background); border: 1px solid var(--color-feedback-info-border); }
+.row .section-title { margin: 0; }
+.modal details > summary { cursor: pointer; font-weight: var(--font-weight-semibold); min-height: 32px; }
+.filters .seg { align-self: flex-end; }
+.timer { font-size: var(--font-size-4xl); font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums; line-height: 1; }
+.timer.warning { color: var(--color-feedback-warning-text); }
+.timer.overtime { color: var(--color-feedback-danger-text); }
+.karaoke-card.warning { border-color: var(--color-feedback-warning-border); background: var(--color-feedback-warning-background); }
+.karaoke-card.overtime { border-color: var(--color-feedback-danger-border); background: var(--color-feedback-danger-background); }
+.settings + .settings { margin-top: var(--space-4); }

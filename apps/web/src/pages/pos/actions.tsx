@@ -37,6 +37,8 @@ export interface PosActions {
   updateSession(sessionId: string, input: { customerName: string | null; guestCount: number | null }): Promise<SessionDetail>;
   cancelSession(sessionId: string, reason: string): Promise<SessionDetail>;
   settleZero(sessionId: string): Promise<SessionDetail>;
+  /** Pakai DP booking sebagai pembayaran (butuh internet: DP dicatat di server). */
+  applyDeposit(sessionId: string, input: { paymentId: string; expectedTotal: number }): Promise<SessionDetail>;
   print(sessionId: string, kind: 'BILL' | 'RECEIPT'): Promise<{ detail: SessionDetail; isReprint: boolean }>;
   setCleaning(tableId: string, needsCleaning: boolean): Promise<void>;
   getSession(sessionId: string): Promise<SessionDetail>;
@@ -64,6 +66,7 @@ export const remoteActions: PosActions = {
   updateSession: (sid, input) => api.patch<SessionDetail>(`/pos/sessions/${sid}`, input),
   cancelSession: (sid, reason) => api.post<SessionDetail>(`/pos/sessions/${sid}/cancel`, { reason }),
   settleZero: (sid) => api.post<SessionDetail>(`/pos/sessions/${sid}/settle`, {}),
+  applyDeposit: (sid, input) => api.post<SessionDetail>(`/pos/sessions/${sid}/deposit`, input),
   print: (sid, kind) => api.post<{ isReprint: boolean; detail: SessionDetail }>(`/pos/sessions/${sid}/prints`, { kind }),
   setCleaning: async (tableId, needsCleaning) => {
     await api.post(`/pos/tables/${tableId}/cleaning`, { needsCleaning });
@@ -134,6 +137,15 @@ export function localActions(engine: PosEngine): PosActions {
     updateSession: (sid, input) => run('session.update', { sessionId: sid, ...input }, sid),
     cancelSession: (sid, reason) => run('session.cancel', { sessionId: sid, reason }, sid),
     settleZero: (sid) => run('session.settle', { sessionId: sid }, sid),
+    applyDeposit: async (sid, input) => {
+      // DP tersimpan di server, jadi hanya bisa saat online dan setelah semua aksi tablet terkirim
+      // (supaya total tagihan di tablet sama dengan di server).
+      if (!engine.status.online) throw new ApiError(0, 'NETWORK', 'DP booking hanya bisa dipakai saat internet tersambung.');
+      if (engine.status.pending > 0) throw new ApiError(409, 'PENDING_EVENTS', 'Tunggu sampai semua aksi tablet terkirim, lalu coba lagi.');
+      await api.post<SessionDetail>(`/pos/sessions/${sid}/deposit`, input);
+      await engine.refreshSnapshot(true);
+      return session(sid);
+    },
     print: async (sid, kind) => {
       const printId = newClientId();
       const detail = await run('receipt.print', { sessionId: sid, printId, kind }, sid);

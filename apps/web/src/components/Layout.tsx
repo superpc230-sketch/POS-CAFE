@@ -7,6 +7,7 @@ import { Icon, type IconName } from './icons';
 import { TabletSyncChip } from './TabletSync';
 import { firstInventoryPath, invPerms } from '../pages/stock/common';
 import { finPerms, firstFinancePath } from '../pages/finance/common';
+import { bkPerms, bookingMenuLabel, firstBookingPath } from '../pages/booking/common';
 
 interface NavItem {
   to: string;
@@ -31,6 +32,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const sharedDevice = !!quick?.device || !!tablet;
   const inv = invPerms(me);
   const fin = finPerms(me);
+  const bk = bkPerms(me);
   const nav: NavItem[] = offlineMode
     ? [{ to: '/kasir', label: 'Kasir', icon: 'table', show: true }]
     : [
@@ -38,6 +40,7 @@ export function Layout({ children }: { children: ReactNode }) {
     { to: '/kasir', label: 'Kasir', icon: 'table', show: canAny(me, ['pos.order.manage', 'pos.queue.check', 'pos.payment.take']) },
     { to: '/riwayat', label: 'Riwayat Transaksi', icon: 'receipt', show: can(me, 'pos.history.view') },
     { to: '/laporan', label: 'Laporan Penjualan', icon: 'chart', show: can(me, 'pos.reports.view') },
+    { to: firstBookingPath(bk), label: bookingMenuLabel(bk), icon: 'calendar', show: bk.any },
     { to: firstInventoryPath(inv), label: 'Stok & Pembelian', icon: 'box', show: inv.any },
     { to: firstFinancePath(fin), label: 'Kas & Keuangan', icon: 'wallet', show: fin.any },
     { to: '/pengaturan/menu', label: 'Menu', icon: 'cup', show: owner },
@@ -119,7 +122,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 key={n.to}
                 to={n.to}
                 end={n.to === '/' || n.to === '/pengaturan'}
-                className={({ isActive }) => `nav-item${isActive || (n.icon === 'box' && location.pathname.startsWith('/stok')) || (n.icon === 'wallet' && location.pathname.startsWith('/kas')) ? ' active' : ''}`}
+                className={({ isActive }) => `nav-item${isActive || (n.icon === 'box' && location.pathname.startsWith('/stok')) || (n.icon === 'wallet' && location.pathname.startsWith('/kas')) || (n.icon === 'calendar' && location.pathname.startsWith('/booking')) ? ' active' : ''}`}
               >
                 <Icon name={n.icon} />
                 {n.label}

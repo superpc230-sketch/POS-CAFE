@@ -34,6 +34,9 @@ import { opnameRoutes } from './routes/opname';
 import { cashRoutes } from './routes/cash';
 import { reimbursementRoutes } from './routes/reimbursements';
 import { financeReportRoutes } from './routes/finance-reports';
+import { bookingRoutes } from './routes/bookings';
+import { karaokeRoutes } from './routes/karaoke';
+import { assetRoutes } from './routes/assets';
 
 export type Access = 'public' | 'user' | 'owner';
 
@@ -137,6 +140,16 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
       req.log.warn({ err }, 'ditolak penjaga database');
       return reply.status(409).send({ error: { code: 'TRANSACTION_LOCKED', message: 'Transaksi ini sudah ditutup dan tidak bisa diubah.' } });
     }
+    // Slot bentrok yang lolos pengecekan aplikasi (dua perangkat bersamaan) → ditolak constraint EXCLUDE.
+    if (pgError(err)?.code === '23P01') {
+      return reply.status(409).send({ error: { code: 'SLOT_TAKEN', message: 'Slot ini baru saja dipesan booking lain. Muat ulang lalu pilih jadwal lain.' } });
+    }
+    // Aturan bisnis dari penjaga database (trigger) dengan pesan bahasa Indonesia, mis. DP melebihi saldo.
+    const pe = pgError(err);
+    if (pe?.code === '23514' && !pe.constraint_name && !pe.constraint && pe.message) {
+      req.log.warn({ err }, 'ditolak aturan database');
+      return reply.status(409).send({ error: { code: 'RULE_VIOLATION', message: pe.message } });
+    }
     if (e.statusCode === 415) {
       return reply.status(415).send({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Format data harus JSON.' } });
     }
@@ -174,6 +187,9 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
       await api.register(cashRoutes, deps);
       await api.register(reimbursementRoutes, deps);
       await api.register(financeReportRoutes, deps);
+      await api.register(bookingRoutes, deps);
+      await api.register(karaokeRoutes, deps);
+      await api.register(assetRoutes, deps);
     },
     { prefix: '/api' },
   );

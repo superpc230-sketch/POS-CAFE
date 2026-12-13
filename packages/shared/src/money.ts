@@ -64,6 +64,15 @@ export interface BillTaxInput {
   base: TaxBase;
 }
 
+/**
+ * Biaya tambahan di tagihan yang bukan menu (Fase 5: ekstensi karaoke).
+ * Tidak kena diskon dan tidak dihitung pajaknya oleh aplikasi (pajak hiburan menunggu keputusan Owner).
+ */
+export interface BillChargeInput {
+  id: string;
+  amount: number;
+}
+
 export interface BillLineResult {
   id: string;
   activeQty: number;
@@ -84,6 +93,8 @@ export interface BillTotals {
   discountTotal: number;
   taxBase: number;
   taxAmount: number;
+  /** Jumlah biaya tambahan (ekstensi karaoke). */
+  chargeTotal: number;
   total: number;
   /** Nilai item yang dibatalkan (informasi, tidak ditagih). */
   cancelledValue: number;
@@ -97,10 +108,15 @@ function discountAmount(kind: DiscountKind, value: number, base: number): number
 
 /**
  * Hitung total tagihan dari item, diskon, dan pajak.
- * Urutan: diskon per item → diskon tagihan (dari sisa setelah diskon item) → pajak.
+ * Urutan: diskon per item → diskon tagihan (dari sisa setelah diskon item) → pajak → biaya tambahan.
  * Diskon tidak pernah membuat nominal negatif.
  */
-export function computeBill(items: readonly BillLineInput[], discounts: readonly BillDiscountInput[], tax: BillTaxInput): BillTotals {
+export function computeBill(
+  items: readonly BillLineInput[],
+  discounts: readonly BillDiscountInput[],
+  tax: BillTaxInput,
+  charges: readonly BillChargeInput[] = [],
+): BillTotals {
   const discountResults = new Map<string, number>();
   let subtotal = 0;
   let cancelledValue = 0;
@@ -140,7 +156,13 @@ export function computeBill(items: readonly BillLineInput[], discounts: readonly
 
   const taxBase = tax.enabled ? (tax.base === 'BEFORE_DISCOUNT' ? subtotal : afterItems) : 0;
   const taxAmount = tax.enabled ? percentOf(taxBase, tax.basisPoints) : 0;
-  const total = afterItems + taxAmount;
+  let chargeTotal = 0;
+  for (const c of charges) {
+    assertRupiah(c.amount, 'biaya tambahan');
+    if (c.amount <= 0) throw new RangeError('biaya tambahan harus lebih dari 0');
+    chargeTotal += c.amount;
+  }
+  const total = afterItems + taxAmount + chargeTotal;
 
   return {
     lines,
@@ -151,6 +173,7 @@ export function computeBill(items: readonly BillLineInput[], discounts: readonly
     discountTotal,
     taxBase,
     taxAmount,
+    chargeTotal,
     total,
     cancelledValue,
   };

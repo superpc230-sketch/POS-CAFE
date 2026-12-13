@@ -70,6 +70,7 @@ export function recomputeDetail(d: SessionDetail): SessionDetail {
       .filter((x) => x.status === 'ACTIVE')
       .map((x) => ({ id: x.id, orderItemId: x.orderItemId, kind: x.kind, value: x.kind === 'PERCENT' ? percentToBasisPoints(x.value) : x.value })),
     { enabled: d.tax.enabled, basisPoints: percentToBasisPoints(d.tax.ratePercent), base: d.tax.base },
+    (d.charges ?? []).map((c) => ({ id: c.id, amount: c.amount })),
   );
   const lines = new Map(totals.lines.map((l) => [l.id, l]));
   const discAmount = new Map(totals.discounts.map((x) => [x.id, x.amount]));
@@ -87,6 +88,7 @@ export function recomputeDetail(d: SessionDetail): SessionDetail {
       billDiscount: totals.billDiscount,
       discountTotal: totals.discountTotal,
       taxAmount: totals.taxAmount,
+      chargeTotal: totals.chargeTotal,
       total: totals.total,
       cancelledValue: totals.cancelledValue,
     },
@@ -196,7 +198,9 @@ const handlers: { [T in ParsedPosEvent['type']]: Handler<T> } = {
       moves: [],
       checks: [],
       prints: [],
-      totals: { subtotal: 0, itemDiscount: 0, billDiscount: 0, discountTotal: 0, taxAmount: 0, total: 0, cancelledValue: 0 },
+      charges: [],
+      booking: null,
+      totals: { subtotal: 0, itemDiscount: 0, billDiscount: 0, discountTotal: 0, taxAmount: 0, chargeTotal: 0, total: 0, cancelledValue: 0 },
       payment: { verified: 0, pending: 0, remaining: 0, unpaid: 0, changeGiven: 0 },
     });
     const next = put(st, d);

@@ -20,6 +20,7 @@ import {
   requiredReasonSchema,
   sessionOpenSchema,
   sessionUpdateSchema,
+  localParts,
   type PosBoardResponse,
   type QueueItem,
   type SessionDetail,
@@ -30,7 +31,8 @@ import { diningTables, orderBatches, orderItems, tableSessions } from '../db/sch
 import { conflict } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { actorFromRequest, type Actor } from '../lib/actor';
-import { isUniqueViolation, placeLabel, sessionDetail, userNames } from '../lib/pos';
+import { isUniqueViolation, outletTimezone, placeLabel, sessionDetail, userNames } from '../lib/pos';
+import { tableLockedNow } from '../lib/booking';
 import * as ops from '../lib/pos-ops';
 import { loadFloors, POS_ANY } from './pos-master';
 
@@ -43,6 +45,22 @@ export const posOrderRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
   const run = <T>(req: FastifyRequest, fn: (tx: Tx, a: Actor) => Promise<T>) => {
     const a = actorFromRequest(req);
     return db.transaction((tx) => fn(tx, a));
+  };
+
+  /**
+   * Meja yang sedang dikunci booking (termasuk 30 menit persiapan) tidak bisa dibuka/dipindahi tamu lain
+   * dari layar POS online. Pelanggan booking dibukakan tagihan dari menu Booking ("Pelanggan datang").
+   */
+  const requireNotReserved = async (tx: Tx, outletId: string, tableId: string | null | undefined) => {
+    if (!tableId) return;
+    const r = await tableLockedNow(tx, outletId, tableId);
+    if (!r) return;
+    const tz = await outletTimezone(tx, outletId);
+    const hm = (d: Date) => localParts(d, tz).time;
+    throw conflict(
+      'TABLE_RESERVED',
+      `Meja ini dipesan booking ${r.code} (${r.customerName}) jam ${hm(r.startAt)}–${hm(r.endAt)}, termasuk waktu persiapan. Bila pelanggan booking sudah datang, buka tagihannya dari menu Booking.`,
+    );
   };
 
   // ---------------- Papan POS: meja + takeaway + antrean ----------------
@@ -147,9 +165,11 @@ export const posOrderRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
     let created = false;
     try {
       created = (
-        await run(req, (tx, a) =>
-          ops.openSession(tx, a, { id: input.id, kind: input.kind, tableId: input.tableId ?? null, customerName: input.customerName, guestCount: input.guestCount ?? null }),
-        )
+        await run(req, async (tx, a) => {
+          const [dup] = await tx.select({ id: tableSessions.id }).from(tableSessions).where(eq(tableSessions.id, input.id));
+          if (!dup) await requireNotReserved(tx, a.outletId, input.tableId);
+          return ops.openSession(tx, a, { id: input.id, kind: input.kind, tableId: input.tableId ?? null, customerName: input.customerName, guestCount: input.guestCount ?? null });
+        })
       ).created;
     } catch (err) {
       if (isUniqueViolation(err, 'table_sessions_one_open_per_table_uq')) throw conflict('TABLE_OCCUPIED', 'Meja ini baru saja dibuka di perangkat lain. Muat ulang.');
@@ -178,7 +198,10 @@ export const posOrderRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
   app.post<IdParams>('/pos/sessions/:id/move', { config: { permission: 'pos.order.manage' } }, async (req): Promise<SessionDetail> => {
     const input = parse(moveTableSchema, req.body);
     try {
-      await run(req, (tx, a) => ops.moveSession(tx, a, req.params.id, input));
+      await run(req, async (tx, a) => {
+        await requireNotReserved(tx, a.outletId, input.toTableId);
+        return ops.moveSession(tx, a, req.params.id, input);
+      });
     } catch (err) {
       if (isUniqueViolation(err, 'table_sessions_one_open_per_table_uq')) throw conflict('TABLE_OCCUPIED', 'Meja tujuan baru saja terisi.');
       throw err;

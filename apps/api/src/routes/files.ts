@@ -3,6 +3,8 @@
  * - Isi berkas dicek dari tanda tangan bytes (bukan dari nama/jenis yang dikirim).
  * - Foto nota memuat harga → hanya bisa dibuka pengunggah, Owner, atau yang berizin melihat nominal.
  * - Foto waste → pelapor, Owner, atau pemegang wewenang menyetujui waste.
+ * - Bukti DP booking (Fase 5) → yang mengelola booking / memverifikasi DP. Hanya pendukung, bukan verifikasi.
+ * - Foto kerusakan aset (Fase 5) → yang boleh melapor/mengelola booking.
  */
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
@@ -10,7 +12,7 @@ import { and, eq, or } from 'drizzle-orm';
 import { FILE_MAX_BYTES, fileUploadSchema, sniffImageMime, type FilePurpose, type FileUploadResponse } from '@pos/shared';
 import type { Deps } from '../app';
 import type { DbOrTx } from '../db/client';
-import { files, goodsReceipts, pettyCash, reimbursements, wasteReports } from '../db/schema';
+import { bookingDeposits, damageReports, files, goodsReceipts, pettyCash, reimbursements, wasteReports } from '../db/schema';
 import { badRequest, forbidden, notFound } from '../lib/errors';
 import { newId } from '../lib/ids';
 import { parse } from '../lib/validate';
@@ -34,7 +36,9 @@ export async function checkAttachablePhoto(db: DbOrTx, req: FastifyRequest, file
     .from(reimbursements)
     .where(or(eq(reimbursements.proofFileId, fileId), eq(reimbursements.paidProofFileId, fileId)))
     .limit(1);
-  if (usedR || usedW || usedP || usedB) throw badRequest('PHOTO_USED', 'Foto ini sudah dipakai di catatan lain. Ambil foto lagi.', { photoFileId: 'Sudah dipakai.' });
+  const [usedD] = await db.select({ id: bookingDeposits.id }).from(bookingDeposits).where(eq(bookingDeposits.proofFileId, fileId)).limit(1);
+  const [usedK] = await db.select({ id: damageReports.id }).from(damageReports).where(eq(damageReports.photoFileId, fileId)).limit(1);
+  if (usedR || usedW || usedP || usedB || usedD || usedK) throw badRequest('PHOTO_USED', 'Foto ini sudah dipakai di catatan lain. Ambil foto lagi.', { photoFileId: 'Sudah dipakai.' });
 }
 
 export const fileRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
@@ -42,7 +46,7 @@ export const fileRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
     '/files',
     {
       bodyLimit: 3 * 1024 * 1024,
-      config: { anyPermission: ['inventory.receive', 'inventory.waste.report', 'cash.petty.record', 'reimbursement.request'] },
+      config: { anyPermission: ['inventory.receive', 'inventory.waste.report', 'cash.petty.record', 'reimbursement.request', 'booking.manage', 'asset.damage.report'] },
     },
     async (req, reply): Promise<FileUploadResponse> => {
       const input = parse(fileUploadSchema, req.body);
@@ -52,6 +56,8 @@ export const fileRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
       if (input.purpose === 'FINANCE_PROOF' && !a.isOwner && !a.permissions.has('cash.petty.record') && !a.permissions.has('reimbursement.request')) {
         throw forbidden();
       }
+      if (input.purpose === 'BOOKING_PROOF' && !a.isOwner && !a.permissions.has('booking.manage')) throw forbidden();
+      if (input.purpose === 'DAMAGE_PHOTO' && !a.isOwner && !a.permissions.has('asset.damage.report')) throw forbidden();
       const bytes = Buffer.from(input.dataBase64, 'base64');
       if (bytes.length === 0 || bytes.length > FILE_MAX_BYTES) throw badRequest('FILE_TOO_LARGE', 'Foto terlalu besar (maksimal 2 MB).');
       const sniffed = sniffImageMime(bytes);
@@ -118,6 +124,12 @@ export const fileRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
           .limit(1);
         allowed = !!r;
       }
+    }
+    if (!allowed && f.purpose === 'BOOKING_PROOF') {
+      allowed = hasScope(req, 'booking.deposit.verify') || a.permissions.has('booking.manage') || a.permissions.has('booking.deposit.verify_own_cash');
+    }
+    if (!allowed && f.purpose === 'DAMAGE_PHOTO') {
+      allowed = a.permissions.has('asset.damage.report') || a.permissions.has('booking.manage') || a.permissions.has('karaoke.operate');
     }
     if (!allowed) throw forbidden('Anda tidak punya izin melihat foto ini.');
     reply

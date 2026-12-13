@@ -238,7 +238,7 @@ describe('Reimbursement (§9.3)', () => {
 describe('Closing akhir hari (§9.1, acceptance §16)', () => {
   it('kas ekspektasi = rumus §9.1 untuk skenario uji', async () => {
     const p = (await cash()).period!;
-    expect(p.parts).toEqual({ opening: 100_000, cashSales: 36_000, cashExpenses: 71_000, cashRefunds: 0, ownerWithdrawals: 20_000, depositsAndAdjustments: -5_000 });
+    expect(p.parts).toEqual({ opening: 100_000, cashSales: 36_000, cashExpenses: 71_000, cashRefunds: 0, ownerWithdrawals: 20_000, depositsAndAdjustments: -5_000, bookingDeposits: 0 });
     expect(p.expected).toBe(100_000 + 36_000 - 71_000 - 0 - 20_000 + -5_000);
   });
 

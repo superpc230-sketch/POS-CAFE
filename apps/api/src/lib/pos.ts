@@ -18,6 +18,7 @@ import {
 import type { DbOrTx, Tx } from '../db/client';
 import {
   billDiscounts,
+  bookings,
   diningTables,
   floors,
   itemCancellations,
@@ -34,6 +35,7 @@ import {
 import { conflict, notFound } from './errors';
 import { writeAudit } from './audit';
 import type { Actor } from './actor';
+import { depositSummaries, sessionCharges } from './booking';
 
 export type SessionRow = typeof tableSessions.$inferSelect;
 
@@ -64,7 +66,13 @@ export async function sessionTotals(db: DbOrTx, s: SessionRow): Promise<BillTota
     .from(billDiscounts)
     .where(and(eq(billDiscounts.sessionId, s.id), eq(billDiscounts.status, 'ACTIVE')))
     .orderBy(asc(billDiscounts.createdAt));
-  return computeBill(items, discounts, { enabled: s.taxEnabled, basisPoints: s.taxBasisPoints, base: s.taxBase });
+  const charges = (await sessionCharges(db, [s.id])).get(s.id) ?? [];
+  return computeBill(
+    items,
+    discounts,
+    { enabled: s.taxEnabled, basisPoints: s.taxBasisPoints, base: s.taxBase },
+    charges.map((c) => ({ id: c.id, amount: c.amount })),
+  );
 }
 
 async function activePayments(db: DbOrTx, sessionId: string) {
@@ -89,7 +97,7 @@ export async function refreshTotals(tx: Tx, s: SessionRow): Promise<BillTotals> 
   }
   await tx
     .update(tableSessions)
-    .set({ subtotal: t.subtotal, discountTotal: t.discountTotal, taxAmount: t.taxAmount, total: t.total, updatedAt: new Date() })
+    .set({ subtotal: t.subtotal, discountTotal: t.discountTotal, taxAmount: t.taxAmount, chargeTotal: t.chargeTotal, total: t.total, updatedAt: new Date() })
     .where(eq(tableSessions.id, s.id));
   return t;
 }
@@ -115,6 +123,7 @@ export async function trySettle(tx: Tx, a: Actor, s: SessionRow, opts: { allowZe
       subtotal: t.subtotal,
       discountTotal: t.discountTotal,
       taxAmount: t.taxAmount,
+      chargeTotal: t.chargeTotal,
       total: t.total,
       updatedAt: new Date(),
     })
@@ -129,6 +138,7 @@ export async function trySettle(tx: Tx, a: Actor, s: SessionRow, opts: { allowZe
       subtotal: t.subtotal,
       discountTotal: t.discountTotal,
       taxAmount: t.taxAmount,
+      chargeTotal: t.chargeTotal,
       total: t.total,
       payments: verified.map((p) => ({ method: p.method, amount: p.amount, cashReceived: p.cashReceived, change: p.changeGiven })),
     },
@@ -204,6 +214,15 @@ export async function sessionDetails(db: DbOrTx, outletId: string, sessionIds: r
     db.select().from(tableSessionMoves).where(inArray(tableSessionMoves.sessionId, sids)).orderBy(asc(tableSessionMoves.movedAt), asc(tableSessionMoves.id)),
     db.select().from(receiptPrints).where(inArray(receiptPrints.sessionId, sids)).orderBy(asc(receiptPrints.printedAt), asc(receiptPrints.id)),
   ]);
+  const [chargesBy, linkedBookings] = await Promise.all([
+    sessionCharges(db, sids),
+    db
+      .select({ id: bookings.id, code: bookings.code, customerName: bookings.customerName, sessionId: bookings.sessionId })
+      .from(bookings)
+      .where(inArray(bookings.sessionId, sids)),
+  ]);
+  const depositBy = await depositSummaries(db, linkedBookings.map((b) => b.id));
+  const bookingBySession = new Map(linkedBookings.map((b) => [b.sessionId!, b]));
   const itemIds = items.map((i) => i.id);
   const checks = itemIds.length
     ? await db.select().from(orderItemChecks).where(inArray(orderItemChecks.orderItemId, itemIds)).orderBy(asc(orderItemChecks.at), asc(orderItemChecks.id))
@@ -222,6 +241,7 @@ export async function sessionDetails(db: DbOrTx, outletId: string, sessionIds: r
     ...moves.map((m) => m.movedBy),
     ...checks.map((c) => c.actorUserId),
     ...prints.map((p) => p.printedBy),
+    ...[...chargesBy.values()].flat().map((c) => c.recordedBy),
   ]);
   const name = (id: string | null) => (id ? (names.get(id) ?? null) : null);
   const tableById = new Map(tables.map((t) => [t.id, t]));
@@ -349,7 +369,19 @@ export async function sessionDetails(db: DbOrTx, outletId: string, sessionIds: r
           at: c.at.toISOString(),
         })),
         prints: (printsBy.get(s.id) ?? []).map((p) => ({ id: p.id, kind: p.kind, isReprint: p.isReprint, byName: name(p.printedBy), at: p.printedAt.toISOString() })),
-        totals: { subtotal: 0, itemDiscount: 0, billDiscount: 0, discountTotal: 0, taxAmount: 0, total: 0, cancelledValue: 0 },
+        charges: (chargesBy.get(s.id) ?? []).map((c) => ({
+          id: c.id,
+          kind: 'KARAOKE_EXTENSION' as const,
+          label: c.label,
+          amount: c.amount,
+          byName: name(c.recordedBy),
+          at: c.at.toISOString(),
+        })),
+        booking: (() => {
+          const b = bookingBySession.get(s.id);
+          return b ? { id: b.id, code: b.code, customerName: b.customerName, depositAvailable: depositBy.get(b.id)?.available ?? 0 } : null;
+        })(),
+        totals: { subtotal: 0, itemDiscount: 0, billDiscount: 0, discountTotal: 0, taxAmount: 0, chargeTotal: 0, total: 0, cancelledValue: 0 },
         payment: { verified: 0, pending: 0, remaining: 0, unpaid: 0, changeGiven: 0 },
       });
     });

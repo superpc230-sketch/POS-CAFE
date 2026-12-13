@@ -10,3 +10,5 @@ export * from './inventory';
 export * from './inventory-types';
 export * from './finance';
 export * from './finance-types';
+export * from './booking';
+export * from './booking-types';

@@ -5,6 +5,7 @@
  * - Fase 2 (Tablet POS offline: kunci perangkat, event sinkron): §3 di dokumen yang sama.
  * - Fase 3 (inventaris, resep, waste, belanja, opname, foto): §5 di dokumen yang sama.
  * - Fase 4 (kas laci, kas kecil, closing, reimbursement, jurnal otomatis): §6 di dokumen yang sama.
+ * - Fase 5 (booking, DP, karaoke, aset, kerusakan): §4 di dokumen yang sama.
  *
  * Aturan:
  * - ID = UUIDv7 dibuat di aplikasi.
@@ -386,6 +387,8 @@ export const tableSessions = pgTable(
     subtotal: money('subtotal').notNull().default(0),
     discountTotal: money('discount_total').notNull().default(0),
     taxAmount: money('tax_amount').notNull().default(0),
+    /** Biaya tambahan (ekstensi karaoke, Fase 5). Termasuk di total. */
+    chargeTotal: money('charge_total').notNull().default(0),
     total: money('total').notNull().default(0),
     deviceId: uuid('device_id').references(() => devices.id),
     updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -400,6 +403,7 @@ export const tableSessions = pgTable(
     check('table_sessions_table_check', sql`(${t.kind} = 'DINE_IN') = (${t.tableId} is not null)`),
     check('table_sessions_tax_base_check', sql`${t.taxBase} in ('AFTER_DISCOUNT','BEFORE_DISCOUNT')`),
     check('table_sessions_money_check', sql`${t.subtotal} >= 0 and ${t.discountTotal} >= 0 and ${t.taxAmount} >= 0 and ${t.total} >= 0`),
+    check('table_sessions_charge_check', sql`${t.chargeTotal} >= 0`),
   ],
 );
 
@@ -536,8 +540,10 @@ export const payments = pgTable(
     id: uuid('id').primaryKey(),
     outletId: uuid('outlet_id').notNull().references(() => outlets.id),
     sessionId: uuid('session_id').notNull().references(() => tableSessions.id),
-    method: text('method', { enum: ['CASH', 'QRIS'] }).notNull(),
+    /** DEPOSIT = DP booking dipakai sebagai pembayaran terdahulu (Fase 5). */
+    method: text('method', { enum: ['CASH', 'QRIS', 'DEPOSIT'] }).notNull(),
     amount: money('amount').notNull(),
+    bookingId: uuid('booking_id').references((): AnyPgColumn => bookings.id),
     cashReceived: money('cash_received'),
     changeGiven: money('change_given'),
     status: text('status', { enum: ['PENDING_VERIFICATION', 'VERIFIED', 'CANCELLED'] }).notNull(),
@@ -553,12 +559,14 @@ export const payments = pgTable(
   (t) => [
     index('payments_session_idx').on(t.sessionId),
     index('payments_created_idx').on(t.outletId, t.createdAt),
-    check('payments_method_check', sql`${t.method} in ('CASH','QRIS')`),
+    index('payments_booking_idx').on(t.bookingId).where(sql`${t.bookingId} is not null`),
+    check('payments_method_check', sql`${t.method} in ('CASH','QRIS','DEPOSIT')`),
+    check('payments_booking_check', sql`(${t.method} = 'DEPOSIT') = (${t.bookingId} is not null)`),
     check('payments_status_check', sql`${t.status} in ('PENDING_VERIFICATION','VERIFIED','CANCELLED')`),
     check('payments_amount_check', sql`${t.amount} > 0`),
     check(
       'payments_cash_check',
-      sql`(${t.method} = 'CASH' and ${t.cashReceived} >= ${t.amount} and ${t.changeGiven} = ${t.cashReceived} - ${t.amount}) or (${t.method} = 'QRIS' and ${t.cashReceived} is null and ${t.changeGiven} is null)`,
+      sql`(${t.method} = 'CASH' and ${t.cashReceived} >= ${t.amount} and ${t.changeGiven} = ${t.cashReceived} - ${t.amount}) or (${t.method} in ('QRIS','DEPOSIT') and ${t.cashReceived} is null and ${t.changeGiven} is null)`,
     ),
     check('payments_verified_check', sql`${t.status} <> 'VERIFIED' or ${t.verifiedAt} is not null`),
   ],
@@ -672,7 +680,7 @@ export const files = pgTable(
   {
     id: uuid('id').primaryKey(),
     outletId: uuid('outlet_id').notNull().references(() => outlets.id),
-    purpose: text('purpose', { enum: ['RECEIPT_PHOTO', 'WASTE_PHOTO', 'FINANCE_PROOF'] }).notNull(),
+    purpose: text('purpose', { enum: ['RECEIPT_PHOTO', 'WASTE_PHOTO', 'FINANCE_PROOF', 'BOOKING_PROOF', 'DAMAGE_PHOTO'] }).notNull(),
     mime: text('mime').notNull(),
     size: integer('size').notNull(),
     sha256: text('sha256').notNull(),
@@ -682,7 +690,7 @@ export const files = pgTable(
   },
   (t) => [
     index('files_uploader_idx').on(t.uploadedBy, t.uploadedAt),
-    check('files_purpose_check', sql`${t.purpose} in ('RECEIPT_PHOTO','WASTE_PHOTO','FINANCE_PROOF')`),
+    check('files_purpose_check', sql`${t.purpose} in ('RECEIPT_PHOTO','WASTE_PHOTO','FINANCE_PROOF','BOOKING_PROOF','DAMAGE_PHOTO')`),
     check('files_size_check', sql`${t.size} > 0 and ${t.size} <= 2097152`),
   ],
 );
@@ -1096,7 +1104,9 @@ export const cashMovements = pgTable(
     id: uuid('id').primaryKey(),
     outletId: uuid('outlet_id').notNull().references(() => outlets.id),
     periodId: uuid('period_id').notNull().references(() => cashPeriods.id),
-    kind: text('kind', { enum: ['PETTY_OUT', 'PETTY_RETURN', 'REIMBURSEMENT_PAY', 'OWNER_WITHDRAWAL', 'CASH_ADD', 'CASH_OUT'] }).notNull(),
+    kind: text('kind', {
+      enum: ['PETTY_OUT', 'PETTY_RETURN', 'REIMBURSEMENT_PAY', 'OWNER_WITHDRAWAL', 'CASH_ADD', 'CASH_OUT', 'BOOKING_DP', 'BOOKING_DP_VOID', 'BOOKING_REFUND'],
+    }).notNull(),
     /** + masuk laci, − keluar laci. */
     amount: money('amount').notNull(),
     counterpart: text('counterpart'),
@@ -1111,10 +1121,13 @@ export const cashMovements = pgTable(
     index('cash_movements_period_idx').on(t.periodId, t.at),
     uniqueIndex('cash_movements_ref_uq').on(t.refType, t.refId, t.kind).where(sql`${t.refId} is not null`),
     uniqueIndex('cash_movements_client_uq').on(t.outletId, t.clientId).where(sql`${t.clientId} is not null`),
-    check('cash_movements_kind_check', sql`${t.kind} in ('PETTY_OUT','PETTY_RETURN','REIMBURSEMENT_PAY','OWNER_WITHDRAWAL','CASH_ADD','CASH_OUT')`),
+    check(
+      'cash_movements_kind_check',
+      sql`${t.kind} in ('PETTY_OUT','PETTY_RETURN','REIMBURSEMENT_PAY','OWNER_WITHDRAWAL','CASH_ADD','CASH_OUT','BOOKING_DP','BOOKING_DP_VOID','BOOKING_REFUND')`,
+    ),
     check(
       'cash_movements_sign_check',
-      sql`(${t.kind} in ('PETTY_OUT','REIMBURSEMENT_PAY','OWNER_WITHDRAWAL','CASH_OUT') and ${t.amount} < 0) or (${t.kind} = 'CASH_ADD' and ${t.amount} > 0) or (${t.kind} = 'PETTY_RETURN' and ${t.amount} <> 0)`,
+      sql`(${t.kind} in ('PETTY_OUT','REIMBURSEMENT_PAY','OWNER_WITHDRAWAL','CASH_OUT','BOOKING_DP_VOID','BOOKING_REFUND') and ${t.amount} < 0) or (${t.kind} in ('CASH_ADD','BOOKING_DP') and ${t.amount} > 0) or (${t.kind} = 'PETTY_RETURN' and ${t.amount} <> 0)`,
     ),
     check('cash_movements_counterpart_check', sql`${t.kind} not in ('CASH_ADD','CASH_OUT') or ${t.counterpart} in ('SAFE','BANK','OWNER')`),
   ],
@@ -1272,5 +1285,341 @@ export const journalLines = pgTable(
     uniqueIndex('journal_lines_no_uq').on(t.entryId, t.lineNo),
     index('journal_lines_account_idx').on(t.accountCode),
     check('journal_lines_side_check', sql`${t.debit} >= 0 and ${t.credit} >= 0 and (${t.debit} = 0) <> (${t.credit} = 0)`),
+  ],
+);
+
+// ===================================================================================
+// Fase 5 — Booking, DP, karaoke, aset (Blueprint §5, §6)
+// Slot dikunci di booking_locks (hanya saat Confirmed). Bentrok ditolak oleh PostgreSQL
+// lewat constraint EXCLUDE (btree_gist) di migrasi 0012, bukan hanya oleh aplikasi.
+// ===================================================================================
+
+const tstzrange = customType<{ data: string; driverData: string }>({ dataType: () => 'tstzrange' });
+
+export const bookings = pgTable(
+  'bookings',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    /** Nomor booking, mis. BK-261214-01. */
+    code: text('code').notNull(),
+    clientId: uuid('client_id').notNull(),
+    /** TABLE = satu meja; FULL_FLOOR = seluruh meja satu lantai (acara/karaoke). */
+    kind: text('kind', { enum: ['TABLE', 'FULL_FLOOR'] }).notNull(),
+    karaoke: boolean('karaoke').notNull().default(false),
+    status: text('status', { enum: ['DRAFT', 'CONFIRMED', 'COMPLETED', 'CANCELLED'] }).notNull().default('DRAFT'),
+    prepStatus: text('prep_status', { enum: ['BELUM', 'SEDANG', 'SIAP'] }).notNull().default('BELUM'),
+    floorId: uuid('floor_id').notNull().references(() => floors.id),
+    tableId: uuid('table_id').references(() => diningTables.id),
+    startAt: ts('start_at').notNull(),
+    endAt: ts('end_at').notNull(),
+    /** Buffer persiapan saat booking dibuat/dipindah (CONFIRMED 30 menit). */
+    prepBufferMinutes: integer('prep_buffer_minutes').notNull(),
+    customerName: text('customer_name').notNull(),
+    customerPhone: text('customer_phone'),
+    channel: text('channel').notNull(),
+    guestEstimate: integer('guest_estimate'),
+    estimatedBill: money('estimated_bill'),
+    /** Persen DP standar saat booking dibuat (CONFIRMED 50%). */
+    depositPercent: integer('deposit_percent').notNull(),
+    note: text('note'),
+    /** Tagihan POS yang ditautkan saat pelanggan datang. */
+    sessionId: uuid('session_id').references(() => tableSessions.id),
+    arrivedAt: ts('arrived_at'),
+    releasedAt: ts('released_at'),
+    releaseReason: text('release_reason'),
+    completedAt: ts('completed_at'),
+    cancelledAt: ts('cancelled_at'),
+    cancelledBy: uuid('cancelled_by').references(() => users.id),
+    cancelReason: text('cancel_reason'),
+    createdBy: uuid('created_by').notNull().references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('bookings_code_uq').on(t.outletId, t.code),
+    uniqueIndex('bookings_client_uq').on(t.outletId, t.clientId),
+    uniqueIndex('bookings_session_uq').on(t.sessionId).where(sql`${t.sessionId} is not null`),
+    index('bookings_start_idx').on(t.outletId, t.startAt),
+    index('bookings_status_idx').on(t.outletId, t.status),
+    check('bookings_kind_check', sql`${t.kind} in ('TABLE','FULL_FLOOR')`),
+    check('bookings_status_check', sql`${t.status} in ('DRAFT','CONFIRMED','COMPLETED','CANCELLED')`),
+    check('bookings_prep_check', sql`${t.prepStatus} in ('BELUM','SEDANG','SIAP')`),
+    check('bookings_channel_check', sql`${t.channel} in ('WA_OWNER','INSTAGRAM','WALK_IN','TELEPON','LAINNYA')`),
+    check('bookings_table_check', sql`(${t.kind} = 'TABLE') = (${t.tableId} is not null)`),
+    check('bookings_karaoke_check', sql`not ${t.karaoke} or ${t.kind} = 'FULL_FLOOR'`),
+    check('bookings_time_check', sql`${t.endAt} > ${t.startAt}`),
+    check('bookings_numbers_check', sql`${t.prepBufferMinutes} >= 0 and ${t.depositPercent} between 0 and 100 and coalesce(${t.estimatedBill}, 0) >= 0 and coalesce(${t.guestEstimate}, 1) > 0`),
+    check('bookings_cancel_check', sql`${t.status} <> 'CANCELLED' or (${t.cancelledAt} is not null and length(trim(coalesce(${t.cancelReason}, ''))) > 0)`),
+  ],
+);
+
+/** Aset portable yang ikut dipesan (speaker JBL, mikrofon). Dikunci bersama slot saat Confirmed. */
+export const bookingAssets = pgTable(
+  'booking_assets',
+  {
+    bookingId: uuid('booking_id').notNull().references(() => bookings.id),
+    assetId: uuid('asset_id').notNull().references((): AnyPgColumn => assets.id),
+  },
+  (t) => [primaryKey({ columns: [t.bookingId, t.assetId] })],
+);
+
+/** Kunci slot: satu baris per meja (dan per lantai/aset). Tidak dihapus; dilepas dengan active = false. */
+export const bookingLocks = pgTable(
+  'booking_locks',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    bookingId: uuid('booking_id').notNull().references(() => bookings.id),
+    /** table:<id>, floor:<id>, atau asset:<id>. */
+    resourceKey: text('resource_key').notNull(),
+    /** (jam mulai − buffer persiapan) s.d. jam selesai. */
+    during: tstzrange('during').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    releasedAt: ts('released_at'),
+  },
+  (t) => [index('booking_locks_booking_idx').on(t.bookingId), check('booking_locks_release_check', sql`${t.active} or ${t.releasedAt} is not null`)],
+);
+
+export const bookingDeposits = pgTable(
+  'booking_deposits',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    bookingId: uuid('booking_id').notNull().references(() => bookings.id),
+    /** Nomor transaksi DP dari aplikasi, mis. DP-261214-01. */
+    no: text('no').notNull(),
+    clientId: uuid('client_id').notNull(),
+    method: text('method', { enum: ['TRANSFER_OWNER', 'QRIS', 'CASH'] }).notNull(),
+    amount: money('amount').notNull(),
+    status: text('status', { enum: ['UNVERIFIED', 'VERIFIED', 'VOID'] }).notNull().default('UNVERIFIED'),
+    /** Nomor referensi bank/QRIS (opsional). */
+    reference: text('reference'),
+    proofFileId: uuid('proof_file_id').references(() => files.id),
+    note: text('note'),
+    recordedBy: uuid('recorded_by').notNull().references(() => users.id),
+    recordedAt: ts('recorded_at').notNull().defaultNow(),
+    verifiedBy: uuid('verified_by').references(() => users.id),
+    verifiedAt: ts('verified_at'),
+    verifyNote: text('verify_note'),
+    voidedBy: uuid('voided_by').references(() => users.id),
+    voidedAt: ts('voided_at'),
+    voidReason: text('void_reason'),
+  },
+  (t) => [
+    uniqueIndex('booking_deposits_no_uq').on(t.outletId, t.no),
+    uniqueIndex('booking_deposits_client_uq').on(t.outletId, t.clientId),
+    index('booking_deposits_booking_idx').on(t.bookingId),
+    check('booking_deposits_method_check', sql`${t.method} in ('TRANSFER_OWNER','QRIS','CASH')`),
+    check('booking_deposits_status_check', sql`${t.status} in ('UNVERIFIED','VERIFIED','VOID')`),
+    check('booking_deposits_amount_check', sql`${t.amount} > 0`),
+    check('booking_deposits_verified_check', sql`${t.status} <> 'VERIFIED' or (${t.verifiedAt} is not null and ${t.verifiedBy} is not null)`),
+    check('booking_deposits_void_check', sql`${t.status} <> 'VOID' or (${t.voidedAt} is not null and length(trim(coalesce(${t.voidReason}, ''))) > 0)`),
+  ],
+);
+
+/** Keputusan Owner atas DP: dikembalikan (refund) atau hangus (pendapatan pembatalan booking). Hanya bertambah. */
+export const bookingDepositSettlements = pgTable(
+  'booking_deposit_settlements',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    bookingId: uuid('booking_id').notNull().references(() => bookings.id),
+    kind: text('kind', { enum: ['REFUND', 'FORFEIT'] }).notNull(),
+    amount: money('amount').notNull(),
+    method: text('method', { enum: ['CASH_DRAWER', 'TRANSFER'] }),
+    reason: text('reason').notNull(),
+    decidedBy: uuid('decided_by').notNull().references(() => users.id),
+    decidedAt: ts('decided_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('booking_settlements_booking_idx').on(t.bookingId),
+    check('booking_settlements_kind_check', sql`${t.kind} in ('REFUND','FORFEIT')`),
+    check('booking_settlements_amount_check', sql`${t.amount} > 0`),
+    check('booking_settlements_method_check', sql`(${t.kind} = 'REFUND' and ${t.method} in ('CASH_DRAWER','TRANSFER')) or (${t.kind} = 'FORFEIT' and ${t.method} is null)`),
+  ],
+);
+
+/** Riwayat booking (dibuat, DP, Confirmed, pindah tanggal, persiapan, datang, selesai, batal). Hanya bertambah. */
+export const bookingEvents = pgTable(
+  'booking_events',
+  {
+    id: uuid('id').primaryKey(),
+    bookingId: uuid('booking_id').notNull().references(() => bookings.id),
+    kind: text('kind').notNull(),
+    note: text('note'),
+    data: jsonb('data'),
+    by: uuid('by').references(() => users.id),
+    at: ts('at').notNull().defaultNow(),
+  },
+  (t) => [index('booking_events_booking_idx').on(t.bookingId, t.at)],
+);
+
+/** Alat rusak saat booking: masalah, solusi, kompensasi, persetujuan Owner bila perlu. Tidak ada yang otomatis (§6). */
+export const bookingIncidents = pgTable(
+  'booking_incidents',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    clientId: uuid('client_id').notNull(),
+    bookingId: uuid('booking_id').notNull().references(() => bookings.id),
+    assetId: uuid('asset_id').references((): AnyPgColumn => assets.id),
+    problem: text('problem').notNull(),
+    solution: text('solution').notNull(),
+    compensation: text('compensation'),
+    needsOwnerApproval: boolean('needs_owner_approval').notNull().default(false),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    approvedAt: ts('approved_at'),
+    approvalNote: text('approval_note'),
+    recordedBy: uuid('recorded_by').notNull().references(() => users.id),
+    recordedAt: ts('recorded_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('booking_incidents_client_uq').on(t.outletId, t.clientId), index('booking_incidents_booking_idx').on(t.bookingId)],
+);
+
+export const karaokeSessions = pgTable(
+  'karaoke_sessions',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    tableSessionId: uuid('table_session_id').notNull().references(() => tableSessions.id),
+    bookingId: uuid('booking_id').references(() => bookings.id),
+    status: text('status', { enum: ['RUNNING', 'ENDED'] }).notNull().default('RUNNING'),
+    startedAt: ts('started_at').notNull(),
+    startedBy: uuid('started_by').notNull().references(() => users.id),
+    /** Salinan aturan saat aktivasi (CONFIRMED: gratis 60 menit, minimum Rp200.000). */
+    freeMinutes: integer('free_minutes').notNull(),
+    minOrder: money('min_order').notNull(),
+    orderValueAtStart: money('order_value_at_start').notNull(),
+    minOrderMet: boolean('min_order_met').notNull(),
+    overrideBy: uuid('override_by').references(() => users.id),
+    overrideNote: text('override_note'),
+    endedAt: ts('ended_at'),
+    endedBy: uuid('ended_by').references(() => users.id),
+  },
+  (t) => [
+    uniqueIndex('karaoke_one_running_uq').on(t.outletId).where(sql`${t.status} = 'RUNNING'`),
+    index('karaoke_sessions_table_session_idx').on(t.tableSessionId),
+    check('karaoke_status_check', sql`${t.status} in ('RUNNING','ENDED')`),
+    check('karaoke_override_check', sql`${t.minOrderMet} or (${t.overrideBy} is not null and length(trim(coalesce(${t.overrideNote}, ''))) > 0)`),
+    check('karaoke_ended_check', sql`${t.status} <> 'ENDED' or ${t.endedAt} is not null`),
+    check('karaoke_numbers_check', sql`${t.freeMinutes} >= 0 and ${t.minOrder} >= 0 and ${t.orderValueAtStart} >= 0`),
+  ],
+);
+
+/** Ekstensi karaoke: durasi + tarif dicatat SEBELUM dimulai; biayanya masuk tagihan POS sebagai biaya tambahan. */
+export const karaokeExtensions = pgTable(
+  'karaoke_extensions',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    karaokeSessionId: uuid('karaoke_session_id').notNull().references(() => karaokeSessions.id),
+    tableSessionId: uuid('table_session_id').notNull().references(() => tableSessions.id),
+    clientId: uuid('client_id').notNull(),
+    seq: integer('seq').notNull(),
+    minutes: integer('minutes').notNull(),
+    ratePerHour: money('rate_per_hour').notNull(),
+    amount: money('amount').notNull(),
+    startsAt: ts('starts_at').notNull(),
+    endsAt: ts('ends_at').notNull(),
+    status: text('status', { enum: ['ACTIVE', 'VOID'] }).notNull().default('ACTIVE'),
+    recordedBy: uuid('recorded_by').notNull().references(() => users.id),
+    recordedAt: ts('recorded_at').notNull().defaultNow(),
+    voidedBy: uuid('voided_by').references(() => users.id),
+    voidedAt: ts('voided_at'),
+    voidReason: text('void_reason'),
+  },
+  (t) => [
+    uniqueIndex('karaoke_extensions_client_uq').on(t.outletId, t.clientId),
+    uniqueIndex('karaoke_extensions_seq_uq').on(t.karaokeSessionId, t.seq),
+    index('karaoke_extensions_table_session_idx').on(t.tableSessionId),
+    check('karaoke_extensions_status_check', sql`${t.status} in ('ACTIVE','VOID')`),
+    check('karaoke_extensions_numbers_check', sql`${t.minutes} > 0 and ${t.ratePerHour} > 0 and ${t.amount} > 0 and ${t.endsAt} > ${t.startsAt}`),
+    check('karaoke_extensions_void_check', sql`${t.status} <> 'VOID' or (${t.voidedAt} is not null and length(trim(coalesce(${t.voidReason}, ''))) > 0)`),
+  ],
+);
+
+export const assets = pgTable(
+  'assets',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    name: text('name').notNull(),
+    category: text('category', { enum: ['TV', 'SPEAKER', 'MIC', 'LAINNYA'] }).notNull(),
+    kind: text('kind', { enum: ['FIXED', 'PORTABLE'] }).notNull(),
+    normalLocation: text('normal_location').notNull(),
+    note: text('note'),
+    isActive: boolean('is_active').notNull().default(true),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('assets_name_uq').on(t.outletId, sql`lower(${t.name})`),
+    check('assets_category_check', sql`${t.category} in ('TV','SPEAKER','MIC','LAINNYA')`),
+    check('assets_kind_check', sql`${t.kind} in ('FIXED','PORTABLE')`),
+  ],
+);
+
+/** Pemakaian aset (dipakai → dikembalikan). Satu aset hanya bisa dipakai di satu tempat pada satu waktu. */
+export const assetUsages = pgTable(
+  'asset_usages',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    assetId: uuid('asset_id').notNull().references(() => assets.id),
+    bookingId: uuid('booking_id').references(() => bookings.id),
+    note: text('note'),
+    startedBy: uuid('started_by').notNull().references(() => users.id),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    endedBy: uuid('ended_by').references(() => users.id),
+    endedAt: ts('ended_at'),
+  },
+  (t) => [
+    uniqueIndex('asset_usages_one_open_uq').on(t.assetId).where(sql`${t.endedAt} is null`),
+    index('asset_usages_asset_idx').on(t.assetId, t.startedAt),
+  ],
+);
+
+export const damageReports = pgTable(
+  'damage_reports',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    clientId: uuid('client_id').notNull(),
+    assetId: uuid('asset_id').notNull().references(() => assets.id),
+    bookingId: uuid('booking_id').references(() => bookings.id),
+    description: text('description').notNull(),
+    photoFileId: uuid('photo_file_id').references(() => files.id),
+    status: text('status', { enum: ['REPORTED', 'OUT_OF_SERVICE', 'IN_REPAIR', 'DONE', 'NO_ACTION'] }).notNull().default('REPORTED'),
+    reportedBy: uuid('reported_by').notNull().references(() => users.id),
+    reportedAt: ts('reported_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('damage_reports_client_uq').on(t.outletId, t.clientId),
+    index('damage_reports_asset_idx').on(t.assetId, t.reportedAt),
+    check('damage_reports_status_check', sql`${t.status} in ('REPORTED','OUT_OF_SERVICE','IN_REPAIR','DONE','NO_ACTION')`),
+  ],
+);
+
+/** Catatan perbaikan oleh Owner: tindakan, spare part, biaya, status. Hanya bertambah (riwayat). */
+export const assetRepairs = pgTable(
+  'asset_repairs',
+  {
+    id: uuid('id').primaryKey(),
+    damageReportId: uuid('damage_report_id').notNull().references(() => damageReports.id),
+    status: text('status', { enum: ['OUT_OF_SERVICE', 'IN_REPAIR', 'DONE', 'NO_ACTION'] }).notNull(),
+    action: text('action').notNull(),
+    spareParts: text('spare_parts'),
+    cost: money('cost'),
+    recordedBy: uuid('recorded_by').notNull().references(() => users.id),
+    recordedAt: ts('recorded_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('asset_repairs_report_idx').on(t.damageReportId, t.recordedAt),
+    check('asset_repairs_status_check', sql`${t.status} in ('OUT_OF_SERVICE','IN_REPAIR','DONE','NO_ACTION')`),
+    check('asset_repairs_cost_check', sql`coalesce(${t.cost}, 0) >= 0`),
   ],
 );

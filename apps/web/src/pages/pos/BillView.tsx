@@ -136,11 +136,31 @@ export function BillView({
             <span>{rp(d.totals.taxAmount)}</span>
           </div>
         )}
+        {(d.charges ?? []).map((c) => (
+          <div key={c.id} className="r">
+            <span>{c.label}</span>
+            <span>{rp(c.amount)}</span>
+          </div>
+        ))}
         <div className="r tot">
           <span>Total</span>
           <span data-testid="bill-total">{rp(d.totals.total)}</span>
         </div>
       </div>
+
+      {d.booking && (
+        <section className="bill-block" aria-label="Booking">
+          <div className="batch">
+            <span>Booking {d.booking.code}</span>
+            <span>{d.booking.customerName}</span>
+          </div>
+          <div className="li">
+            <span className="n">Sisa DP yang bisa dipakai</span>
+            <span className="p">{rp(d.booking.depositAvailable)}</span>
+            <span className="s">DP dipakai sebagai pembayaran, bukan diskon.</span>
+          </div>
+        </section>
+      )}
 
       {payments.length > 0 && (
         <section className="bill-block" aria-label="Pembayaran">

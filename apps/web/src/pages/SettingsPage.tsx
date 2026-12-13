@@ -3,6 +3,7 @@ import { settingsUpdateSchema, TIMEZONES, type SettingsResponse } from '@pos/sha
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useFormErrors } from '../lib/forms';
+import { BookingSettingsCard } from './booking/BookingSettingsCard';
 import { Alert, Button, Card, Checkbox, LoadState, PageHeader, SelectField, TextField, useLoad, useToast } from '../components/ui';
 
 interface FormValue {
@@ -34,6 +35,9 @@ export function SettingsPage() {
       <PageHeader title="Pengaturan" description="Pengaturan umum cafe. Setiap perubahan tercatat di Catatan Aktivitas." />
       <LoadState loading={data.loading && !data.data} error={data.error} onRetry={data.reload} />
       {data.data && <SettingsForm initial={data.data} onSaved={data.reload} />}
+      <div className="settings">
+        <BookingSettingsCard />
+      </div>
     </>
   );
 }

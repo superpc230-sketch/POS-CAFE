@@ -41,6 +41,7 @@ export const ACCOUNTS = [
   { code: '4101', name: 'Penjualan makanan', type: 'REVENUE' },
   { code: '4102', name: 'Penjualan minuman', type: 'REVENUE' },
   { code: '4103', name: 'Diskon penjualan', type: 'REVENUE' },
+  { code: '4104', name: 'Pendapatan karaoke (ekstensi)', type: 'REVENUE' },
   { code: '4201', name: 'Pendapatan pembatalan booking', type: 'REVENUE' },
   { code: '4901', name: 'Selisih kas lebih', type: 'REVENUE' },
   { code: '5101', name: 'Harga pokok penjualan (HPP)', type: 'EXPENSE' },
@@ -129,8 +130,9 @@ function move(to: AccountCode, from: AccountCode, amount: Amount, category?: str
 // --- Penjualan (POS) -------------------------------------------------------------------------
 
 /** Tagihan lunas: pendapatan diakui saat tagihan ditutup. Pembayaran yang sudah masuk dipindah dari akun penampung. */
-export function journalForSale(s: { foodGross: number; drinkGross: number; discountTotal: number; taxAmount: number; total: number }) {
-  if (s.foodGross + s.drinkGross - s.discountTotal + s.taxAmount !== s.total) {
+export function journalForSale(s: { foodGross: number; drinkGross: number; discountTotal: number; taxAmount: number; total: number; chargeTotal?: number }) {
+  const charges = s.chargeTotal ?? 0;
+  if (s.foodGross + s.drinkGross - s.discountTotal + s.taxAmount + charges !== s.total) {
     throw new Error('Total tagihan tidak cocok dengan rinciannya.');
   }
   return finalizeLines([
@@ -138,13 +140,17 @@ export function journalForSale(s: { foodGross: number; drinkGross: number; disco
     { account: '4103', amount: s.discountTotal },
     { account: '4101', amount: -s.foodGross },
     { account: '4102', amount: -s.drinkGross },
+    { account: '4104', amount: -charges },
     { account: '2104', amount: -s.taxAmount },
   ]);
 }
 
-/** Pembayaran tagihan diterima (tunai ke laci, QRIS ke saldo merchant). `reverse` = pembayaran dibatalkan. */
-export function journalForPayment(p: { method: 'CASH' | 'QRIS'; amount: number; reverse?: boolean }) {
-  const to: AccountCode = p.method === 'CASH' ? '1101' : '1105';
+/**
+ * Pembayaran tagihan diterima (tunai ke laci, QRIS ke saldo merchant, DP booking dari uang muka pelanggan).
+ * `reverse` = pembayaran dibatalkan.
+ */
+export function journalForPayment(p: { method: 'CASH' | 'QRIS' | 'DEPOSIT'; amount: number; reverse?: boolean }) {
+  const to: AccountCode = p.method === 'CASH' ? '1101' : p.method === 'QRIS' ? '1105' : '2101';
   return finalizeLines(move(to, '2105', p.reverse ? -p.amount : p.amount));
 }
 
@@ -218,6 +224,10 @@ export const CASH_MOVEMENT_KINDS = [
   'OWNER_WITHDRAWAL',
   'CASH_ADD',
   'CASH_OUT',
+  // Fase 5: DP booking tunai masuk/dibatalkan, dan pengembalian DP dari laci. Dicatat otomatis dari menu Booking.
+  'BOOKING_DP',
+  'BOOKING_DP_VOID',
+  'BOOKING_REFUND',
 ] as const;
 export type CashMovementKind = (typeof CASH_MOVEMENT_KINDS)[number];
 
@@ -228,6 +238,9 @@ export const CASH_MOVEMENT_LABEL: Record<CashMovementKind, string> = {
   OWNER_WITHDRAWAL: 'Penarikan Owner',
   CASH_ADD: 'Tambah uang ke laci',
   CASH_OUT: 'Uang dipindah dari laci',
+  BOOKING_DP: 'DP booking tunai diterima',
+  BOOKING_DP_VOID: 'DP booking tunai dibatalkan (salah catat)',
+  BOOKING_REFUND: 'DP booking dikembalikan tunai',
 };
 
 /** Asal uang tambahan / tujuan uang yang dipindah dari laci. */
@@ -256,6 +269,12 @@ export function journalForCashMovement(m: { kind: CashMovementKind; amount: numb
     case 'CASH_ADD':
     case 'CASH_OUT':
       return finalizeLines(move(counterpartAccount(m.counterpart), '1101', out));
+    case 'BOOKING_DP':
+    case 'BOOKING_DP_VOID':
+      // DP tunai masuk laci = uang muka pelanggan (liabilitas), BUKAN penjualan (§5.3, §9.4).
+      return finalizeLines(move('1101', '2101', m.amount));
+    case 'BOOKING_REFUND':
+      return finalizeLines(move('2101', '1101', out));
   }
 }
 
@@ -336,6 +355,10 @@ export function journalForDepositApplied(d: { amount: number }) {
 export function journalForDepositForfeited(d: { amount: number }) {
   return finalizeLines(move('2101', '4201', d.amount));
 }
+/** DP dikembalikan ke pelanggan lewat transfer dari rekening cafe (yang tunai lewat buku kas laci). */
+export function journalForDepositRefund(d: { amount: number; source: MoneySource }) {
+  return finalizeLines(move('2101', sourceAccount(d.source), d.amount));
+}
 /** Kasbon dicairkan: piutang karyawan, BUKAN beban (§9.4, §16). */
 export function journalForCashAdvance(k: { amount: number; source: MoneySource }) {
   return finalizeLines(move('1301', sourceAccount(k.source), k.amount));
@@ -360,24 +383,28 @@ export interface CashParts {
   cashSales: number;
   /** Pengeluaran tunai bersih: uang belanja diambil − sisa kembali + bayar reimbursement. Positif = keluar. */
   cashExpenses: number;
-  /** Refund tunai. Belum ada fitur refund (transaksi lunas tidak bisa diubah, K12) → selalu 0 untuk sekarang. */
+  /** Refund tunai: pengembalian DP booking dari laci (Fase 5). Refund transaksi lunas belum ada (K12). */
   cashRefunds: number;
   /** Penarikan Owner. Positif = keluar. */
   ownerWithdrawals: number;
   /** Setoran/penyesuaian sah bersih: tambah uang ke laci − uang dipindah ke brankas/bank. */
   depositsAndAdjustments: number;
+  /** DP booking tunai yang diterima di laci (bersih setelah DP salah catat dibatalkan). Fase 5. */
+  bookingDeposits: number;
 }
 
 export function expectedCash(p: CashParts): number {
-  return p.opening + p.cashSales - p.cashExpenses - p.cashRefunds - p.ownerWithdrawals + p.depositsAndAdjustments;
+  return p.opening + p.cashSales - p.cashExpenses - p.cashRefunds - p.ownerWithdrawals + p.depositsAndAdjustments + (p.bookingDeposits ?? 0);
 }
 
 /** Kelompokkan pergerakan laci ke rumus §9.1. */
 export function cashPartsFromMovements(opening: number, cashSales: number, movements: ReadonlyArray<{ kind: CashMovementKind; amount: number }>): CashParts {
-  const parts: CashParts = { opening, cashSales, cashExpenses: 0, cashRefunds: 0, ownerWithdrawals: 0, depositsAndAdjustments: 0 };
+  const parts: CashParts = { opening, cashSales, cashExpenses: 0, cashRefunds: 0, ownerWithdrawals: 0, depositsAndAdjustments: 0, bookingDeposits: 0 };
   for (const m of movements) {
     if (m.kind === 'PETTY_OUT' || m.kind === 'PETTY_RETURN' || m.kind === 'REIMBURSEMENT_PAY') parts.cashExpenses -= m.amount;
     else if (m.kind === 'OWNER_WITHDRAWAL') parts.ownerWithdrawals -= m.amount;
+    else if (m.kind === 'BOOKING_DP' || m.kind === 'BOOKING_DP_VOID') parts.bookingDeposits += m.amount;
+    else if (m.kind === 'BOOKING_REFUND') parts.cashRefunds -= m.amount;
     else parts.depositsAndAdjustments += m.amount;
   }
   return parts;
@@ -395,6 +422,8 @@ export interface ProfitAndLoss {
   foodSales: string;
   drinkSales: string;
   discounts: string;
+  /** Biaya ekstensi karaoke (Fase 5). */
+  karaokeSales: string;
   netSales: string;
   cogs: string;
   grossProfit: string;
@@ -420,8 +449,9 @@ export function profitAndLoss(
   const g = (code: AccountCode) => sc(movements.get(code) ?? 0);
   const food = -g('4101');
   const drink = -g('4102');
+  const karaoke = -g('4104');
   const discounts = g('4103');
-  const netSales = food + drink - discounts;
+  const netSales = food + drink + karaoke - discounts;
   const cogs = g('5101');
   const gross = netSales - cogs;
   const waste = g('5201');
@@ -436,6 +466,7 @@ export function profitAndLoss(
     foodSales: str(food),
     drinkSales: str(drink),
     discounts: str(discounts),
+    karaokeSales: str(karaoke),
     netSales: str(netSales),
     cogs: str(cogs),
     grossProfit: str(gross),

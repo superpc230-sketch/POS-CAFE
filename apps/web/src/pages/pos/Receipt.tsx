@@ -91,11 +91,15 @@ function ReceiptDoc({ job, settings, cashierName }: { job: PrintJob; settings: S
       <Row l="Subtotal" r={rp(d.totals.subtotal)} />
       {d.totals.billDiscount > 0 && <Row l="Diskon tagihan" r={minusRp(d.totals.billDiscount)} />}
       {d.tax.enabled && <Row l={`${d.tax.name} ${String(d.tax.ratePercent).replace('.', ',')}%`} r={rp(d.totals.taxAmount)} />}
+      {(d.charges ?? []).map((c) => (
+        <Row key={c.id} l={c.label} r={rp(c.amount)} />
+      ))}
       <Row l="TOTAL" r={rp(d.totals.total)} strong />
       {payments.length > 0 && <hr />}
       {payments.map((p) => (
         <div key={p.id}>
           <Row l={`${paymentMethodLabel(p.method)}${p.status === 'PENDING_VERIFICATION' ? ' (belum dicek)' : ''}`} r={rp(p.amount)} />
+          {p.method === 'DEPOSIT' && d.booking && <Row sub l={`Booking ${d.booking.code}`} r="" />}
           {p.method === 'CASH' && p.cashReceived !== null && (
             <>
               <Row sub l="Diterima" r={rp(p.cashReceived)} />

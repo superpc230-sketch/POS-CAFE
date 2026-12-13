@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cashChange, type PaymentMethod, type PaymentView, type SessionDetail } from '@pos/shared';
+import { cashChange, type TenderMethod, type PaymentView, type SessionDetail } from '@pos/shared';
 import { ApiError, errorMessage } from '../../lib/api';
 import { usePosActions } from './actions';
 import { useTabletStatus } from '../../lib/auth';
@@ -35,7 +35,7 @@ export function PaymentDialog({
   onNeedsCleaning: (d: SessionDetail) => Promise<void>;
 }) {
   const d = detail;
-  const [method, setMethod] = useState<PaymentMethod>('CASH');
+  const [method, setMethod] = useState<TenderMethod>('CASH');
   const [amount, setAmount] = useState<number | null>(d.payment.remaining);
   const [cash, setCash] = useState<number | null>(null);
   const [reference, setReference] = useState('');
