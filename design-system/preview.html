@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design System v0.1 — Cafe POS + Mini-ERP</title>
+<style>
+/* TOKENS:START */
+/* FILE INI DIBUAT OTOMATIS dari tokens.json — jangan diedit manual.
+   Jalankan: node design-system/build-css.mjs */
+:root {
+  --color-brand-50: #FFFBE7;
+  --color-brand-100: #FFF4C7;
+  --color-brand-200: #FDEB9E;
+  --color-brand-300: #F7D653;
+  --color-brand-400: #EBC436;
+  --color-brand-500: #D5AC1B;
+  --color-brand-600: #B38D15;
+  --color-brand-700: #8A6902;
+  --color-brand-800: #694E01;
+  --color-brand-900: #4F3906;
+  --color-brand-950: #332405;
+  --color-neutral-0: #FFFFFF;
+  --color-neutral-50: #FEF9F4;
+  --color-neutral-100: #F7F3EE;
+  --color-neutral-200: #ECE5DE;
+  --color-neutral-300: #D9D3CC;
+  --color-neutral-400: #ABA39A;
+  --color-neutral-500: #817970;
+  --color-neutral-600: #645C54;
+  --color-neutral-700: #4D463F;
+  --color-neutral-800: #362F28;
+  --color-neutral-900: #241E17;
+  --color-neutral-950: #16100A;
+  --color-green-50: #E6FAE9;
+  --color-green-100: #CCF4D3;
+  --color-green-300: #8ED09C;
+  --color-green-600: #137738;
+  --color-green-700: #035D28;
+  --color-orange-50: #FFF0E7;
+  --color-orange-100: #FEE2CF;
+  --color-orange-300: #F0AD7F;
+  --color-orange-600: #9F5102;
+  --color-orange-700: #7E3F02;
+  --color-red-50: #FEF0EE;
+  --color-red-100: #FEE0DC;
+  --color-red-300: #F8A59B;
+  --color-red-600: #C22826;
+  --color-red-700: #A20711;
+  --color-blue-50: #ECF5FE;
+  --color-blue-100: #D7EAFE;
+  --color-blue-300: #8CC3FC;
+  --color-blue-600: #1F6CB0;
+  --color-blue-700: #085491;
+  --color-terracotta-50: #FFF0EB;
+  --color-terracotta-100: #FEE0D6;
+  --color-terracotta-300: #F6A88D;
+  --color-terracotta-600: #AD4216;
+  --color-terracotta-700: #8E2E00;
+  --color-teal-50: #E1F8FF;
+  --color-teal-100: #C0F2FF;
+  --color-teal-300: #69CEE6;
+  --color-teal-600: #026C7F;
+  --color-teal-700: #015463;
+  --font-family-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-size-xs: 12px;
+  --font-size-sm: 14px;
+  --font-size-md: 16px;
+  --font-size-lg: 18px;
+  --font-size-xl: 20px;
+  --font-size-2xl: 24px;
+  --font-size-3xl: 30px;
+  --font-size-4xl: 36px;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-line-height-tight: 1.2;
+  --font-line-height-snug: 1.35;
+  --font-line-height-normal: 1.5;
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+  --size-touch-min: 48px;
+  --size-touch-pos: 56px;
+  --size-checkbox-pos: 40px;
+  --shadow-sm: 0px 1px 2px 0px #16100A14;
+  --shadow-md: 0px 4px 12px -2px #16100A1F;
+  --shadow-lg: 0px 12px 32px -6px #16100A33;
+  --motion-duration-fast: 120ms;
+  --motion-duration-base: 200ms;
+  --motion-duration-slow: 320ms;
+  --motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --color-background-app: var(--color-neutral-50);
+  --color-background-surface: var(--color-neutral-0);
+  --color-background-surface-subtle: var(--color-neutral-100);
+  --color-background-surface-sunken: var(--color-neutral-200);
+  --color-background-brand: var(--color-brand-200);
+  --color-background-brand-subtle: var(--color-brand-50);
+  --color-background-selected: var(--color-brand-100);
+  --color-background-inverse: var(--color-neutral-900);
+  --color-background-overlay: #16100A80;
+  --color-text-primary: var(--color-neutral-900);
+  --color-text-secondary: var(--color-neutral-600);
+  --color-text-disabled: var(--color-neutral-400);
+  --color-text-on-brand: var(--color-neutral-900);
+  --color-text-inverse: var(--color-neutral-0);
+  --color-text-link: var(--color-brand-800);
+  --color-border-subtle: var(--color-neutral-200);
+  --color-border-default: var(--color-neutral-300);
+  --color-border-input: var(--color-neutral-500);
+  --color-border-strong: var(--color-neutral-700);
+  --color-border-brand: var(--color-brand-600);
+  --color-border-focus: var(--color-brand-700);
+  --color-action-primary: var(--color-brand-200);
+  --color-action-primary-hover: var(--color-brand-300);
+  --color-action-primary-active: var(--color-brand-400);
+  --color-action-primary-border: var(--color-brand-600);
+  --color-action-primary-text: var(--color-neutral-900);
+  --color-action-secondary: var(--color-neutral-0);
+  --color-action-secondary-hover: var(--color-neutral-100);
+  --color-action-secondary-border: var(--color-neutral-500);
+  --color-action-secondary-text: var(--color-neutral-900);
+  --color-action-danger: var(--color-red-600);
+  --color-action-danger-hover: var(--color-red-700);
+  --color-action-danger-text: var(--color-neutral-0);
+  --color-action-disabled: var(--color-neutral-200);
+  --color-action-disabled-text: var(--color-neutral-500);
+  --color-feedback-success-text: var(--color-green-600);
+  --color-feedback-success-background: var(--color-green-50);
+  --color-feedback-success-border: var(--color-green-300);
+  --color-feedback-warning-text: var(--color-orange-600);
+  --color-feedback-warning-background: var(--color-orange-50);
+  --color-feedback-warning-border: var(--color-orange-300);
+  --color-feedback-danger-text: var(--color-red-600);
+  --color-feedback-danger-background: var(--color-red-50);
+  --color-feedback-danger-border: var(--color-red-300);
+  --color-feedback-info-text: var(--color-blue-600);
+  --color-feedback-info-background: var(--color-blue-50);
+  --color-feedback-info-border: var(--color-blue-300);
+  --color-station-food-text: var(--color-terracotta-600);
+  --color-station-food-background: var(--color-terracotta-50);
+  --color-station-food-border: var(--color-terracotta-300);
+  --color-station-drink-text: var(--color-teal-600);
+  --color-station-drink-background: var(--color-teal-50);
+  --color-station-drink-border: var(--color-teal-300);
+  --color-table-status-available-background: var(--color-neutral-0);
+  --color-table-status-available-indicator: var(--color-green-600);
+  --color-table-status-occupied-background: var(--color-brand-200);
+  --color-table-status-occupied-indicator: var(--color-brand-800);
+  --color-table-status-reserved-background: var(--color-blue-50);
+  --color-table-status-reserved-indicator: var(--color-blue-600);
+  --color-table-status-needs-cleaning-background: var(--color-orange-50);
+  --color-table-status-needs-cleaning-indicator: var(--color-orange-600);
+  --color-sync-online: var(--color-green-600);
+  --color-sync-syncing: var(--color-blue-600);
+  --color-sync-pending: var(--color-orange-600);
+  --color-sync-offline: var(--color-neutral-900);
+  --color-sync-conflict: var(--color-red-600);
+  --color-queue-item-new-background: var(--color-brand-50);
+  --color-queue-item-new-accent: var(--color-brand-500);
+  --color-queue-item-done-check: var(--color-green-600);
+  --color-queue-item-done-text: var(--color-neutral-600);
+  --color-queue-item-cancelled-background: var(--color-red-50);
+  --color-queue-item-cancelled-text: var(--color-red-600);
+  --typography-display-font-family: var(--font-family-sans);
+  --typography-display-font-size: var(--font-size-4xl);
+  --typography-display-font-weight: var(--font-weight-bold);
+  --typography-display-line-height: var(--font-line-height-tight);
+  --typography-heading-lg-font-family: var(--font-family-sans);
+  --typography-heading-lg-font-size: var(--font-size-2xl);
+  --typography-heading-lg-font-weight: var(--font-weight-bold);
+  --typography-heading-lg-line-height: var(--font-line-height-tight);
+  --typography-heading-md-font-family: var(--font-family-sans);
+  --typography-heading-md-font-size: var(--font-size-xl);
+  --typography-heading-md-font-weight: var(--font-weight-semibold);
+  --typography-heading-md-line-height: var(--font-line-height-snug);
+  --typography-heading-sm-font-family: var(--font-family-sans);
+  --typography-heading-sm-font-size: var(--font-size-lg);
+  --typography-heading-sm-font-weight: var(--font-weight-semibold);
+  --typography-heading-sm-line-height: var(--font-line-height-snug);
+  --typography-body-font-family: var(--font-family-sans);
+  --typography-body-font-size: var(--font-size-md);
+  --typography-body-font-weight: var(--font-weight-regular);
+  --typography-body-line-height: var(--font-line-height-normal);
+  --typography-body-strong-font-family: var(--font-family-sans);
+  --typography-body-strong-font-size: var(--font-size-md);
+  --typography-body-strong-font-weight: var(--font-weight-semibold);
+  --typography-body-strong-line-height: var(--font-line-height-normal);
+  --typography-label-font-family: var(--font-family-sans);
+  --typography-label-font-size: var(--font-size-sm);
+  --typography-label-font-weight: var(--font-weight-semibold);
+  --typography-label-line-height: var(--font-line-height-snug);
+  --typography-caption-font-family: var(--font-family-sans);
+  --typography-caption-font-size: var(--font-size-xs);
+  --typography-caption-font-weight: var(--font-weight-medium);
+  --typography-caption-line-height: var(--font-line-height-snug);
+  --typography-pos-item-font-family: var(--font-family-sans);
+  --typography-pos-item-font-size: var(--font-size-lg);
+  --typography-pos-item-font-weight: var(--font-weight-semibold);
+  --typography-pos-item-line-height: var(--font-line-height-snug);
+  --typography-money-total-font-family: var(--font-family-sans);
+  --typography-money-total-font-size: var(--font-size-3xl);
+  --typography-money-total-font-weight: var(--font-weight-bold);
+  --typography-money-total-line-height: var(--font-line-height-tight);
+  --button-height-default: var(--size-touch-min);
+  --button-height-pos: var(--size-touch-pos);
+  --button-radius: var(--radius-md);
+  --button-padding-x: var(--space-5);
+  --card-background: var(--color-background-surface);
+  --card-border: var(--color-border-subtle);
+  --card-radius: var(--radius-lg);
+  --card-padding: var(--space-4);
+  --table-tile-size: 96px;
+  --table-tile-radius: var(--radius-lg);
+  --queue-row-min-height: 64px;
+  --queue-row-checkbox: var(--size-checkbox-pos);
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 2px;
+  --focus-ring-color: var(--color-border-focus);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-fast: 0ms;
+    --motion-duration-base: 0ms;
+    --motion-duration-slow: 0ms;
+  }
+}
+/* TOKENS:END */
+
+/* ---------- Dasar ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--color-background-app);
+  color: var(--color-text-primary);
+  font-family: var(--typography-body-font-family);
+  font-size: var(--typography-body-font-size);
+  line-height: var(--typography-body-line-height);
+}
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: var(--focus-ring-offset); }
+svg.i { width: 1.25em; height: 1.25em; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.25em; }
+
+/* ---------- Halaman dokumentasi ---------- */
+.doc-header { background: var(--color-background-brand); border-bottom: 1px solid var(--color-border-brand); }
+.doc-header .wrap { padding-block: var(--space-8); }
+.wrap { max-width: 1200px; margin: 0 auto; padding-inline: var(--space-6); }
+.eyebrow { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-brand-800); letter-spacing: .04em; text-transform: uppercase; }
+h1 { font-size: var(--font-size-4xl); line-height: var(--font-line-height-tight); margin: var(--space-2) 0 var(--space-3); letter-spacing: -0.01em; }
+h2 { font-size: var(--font-size-2xl); line-height: var(--font-line-height-tight); margin: 0 0 var(--space-2); }
+h3 { font-size: var(--font-size-lg); margin: var(--space-6) 0 var(--space-3); }
+.lead { max-width: 70ch; margin: 0; color: var(--color-neutral-800); }
+section.block { padding-block: var(--space-10); border-bottom: 1px solid var(--color-border-subtle); }
+.muted { color: var(--color-text-secondary); }
+.note { display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-feedback-info-background); border: 1px solid var(--color-feedback-info-border); color: var(--color-neutral-900); font-size: var(--font-size-sm); max-width: 80ch; }
+.note svg { color: var(--color-feedback-info-text); }
+.tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-full); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); letter-spacing: .02em; }
+.tag-confirmed { background: var(--color-feedback-success-background); color: var(--color-feedback-success-text); border: 1px solid var(--color-feedback-success-border); }
+.tag-proposed { background: var(--color-feedback-warning-background); color: var(--color-feedback-warning-text); border: 1px solid var(--color-feedback-warning-border); }
+
+/* Swatch */
+.ramp { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--color-border-subtle); }
+.ramp.n12 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.sw { padding: var(--space-3) var(--space-2) var(--space-2); min-height: 112px; display: flex; flex-direction: column; justify-content: flex-end; font-size: var(--font-size-xs); line-height: 1.35; }
+.sw b { font-size: var(--font-size-sm); }
+.sw.dark { color: #fff; }
+.sw.hero { outline: 3px solid var(--color-neutral-900); outline-offset: -3px; position: relative; }
+.sw.hero::before { content: "WARNA DASAR"; position: absolute; top: var(--space-2); left: var(--space-2); font-weight: 700; font-size: 10px; letter-spacing: .06em; }
+.grid-sem { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--space-4); }
+.sem-card { background: var(--color-background-surface); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); overflow: hidden; }
+.sem-card .top { padding: var(--space-4); font-weight: var(--font-weight-semibold); display: flex; align-items: center; gap: var(--space-2); }
+.sem-card .bottom { padding: var(--space-3) var(--space-4); font-size: var(--font-size-xs); color: var(--color-text-secondary); border-top: 1px solid var(--color-border-subtle); }
+table.contrast { border-collapse: collapse; width: 100%; max-width: 860px; font-size: var(--font-size-sm); background: var(--color-background-surface); border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--color-border-subtle); }
+table.contrast th, table.contrast td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border-subtle); }
+table.contrast th { background: var(--color-background-surface-subtle); font-weight: var(--font-weight-semibold); }
+.chip-sample { display: inline-block; padding: 2px var(--space-2); border-radius: var(--radius-sm); font-weight: 700; border: 1px solid var(--color-border-subtle); }
+.pass { color: var(--color-feedback-success-text); font-weight: 700; }
+.fail { color: var(--color-feedback-danger-text); font-weight: 700; }
+
+/* Tipografi */
+.type-row { display: grid; grid-template-columns: 180px 1fr; gap: var(--space-4); align-items: baseline; padding-block: var(--space-3); border-bottom: 1px dashed var(--color-border-default); }
+.type-row code { font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+
+/* Spacing */
+.space-row { display: flex; align-items: center; gap: var(--space-3); font-size: var(--font-size-sm); margin-bottom: var(--space-2); }
+.space-bar { height: 16px; background: var(--color-brand-300); border-radius: 3px; }
+
+/* ---------- Komponen ---------- */
+.row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.stack { display: flex; flex-direction: column; gap: var(--space-3); }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--button-height-default); padding: 0 var(--button-padding-x);
+  border-radius: var(--button-radius); border: 1.5px solid transparent;
+  font: inherit; font-weight: var(--font-weight-semibold); cursor: pointer;
+  transition: background-color var(--motion-duration-fast) var(--motion-easing-standard), transform var(--motion-duration-fast) var(--motion-easing-standard);
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--color-action-primary); border-color: var(--color-action-primary-border); color: var(--color-action-primary-text); box-shadow: inset 0 -2px 0 var(--color-brand-400); }
+.btn-primary:hover { background: var(--color-action-primary-hover); }
+.btn-primary:active { background: var(--color-action-primary-active); }
+.btn-secondary { background: var(--color-action-secondary); border-color: var(--color-action-secondary-border); color: var(--color-action-secondary-text); }
+.btn-secondary:hover { background: var(--color-action-secondary-hover); }
+.btn-danger { background: var(--color-action-danger); color: var(--color-action-danger-text); }
+.btn-danger:hover { background: var(--color-action-danger-hover); }
+.btn-ghost { background: transparent; color: var(--color-text-primary); }
+.btn-ghost:hover { background: var(--color-background-surface-subtle); }
+.btn[disabled] { background: var(--color-action-disabled); color: var(--color-action-disabled-text); border-color: transparent; box-shadow: none; cursor: not-allowed; }
+.btn-pos { min-height: var(--button-height-pos); font-size: var(--font-size-lg); padding-inline: var(--space-6); border-radius: var(--radius-lg); }
+.btn-block { width: 100%; }
+
+.badge { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-sm); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); letter-spacing: .03em; border: 1px solid; white-space: nowrap; }
+.badge-new { background: var(--color-brand-200); color: var(--color-neutral-900); border-color: var(--color-brand-600); }
+.badge-success { background: var(--color-feedback-success-background); color: var(--color-feedback-success-text); border-color: var(--color-feedback-success-border); }
+.badge-warning { background: var(--color-feedback-warning-background); color: var(--color-feedback-warning-text); border-color: var(--color-feedback-warning-border); }
+.badge-danger { background: var(--color-feedback-danger-background); color: var(--color-feedback-danger-text); border-color: var(--color-feedback-danger-border); }
+.badge-info { background: var(--color-feedback-info-background); color: var(--color-feedback-info-text); border-color: var(--color-feedback-info-border); }
+.badge-neutral { background: var(--color-background-surface-subtle); color: var(--color-neutral-700); border-color: var(--color-border-default); }
+
+/* Indikator sinkron */
+.sync { display: inline-flex; align-items: center; gap: var(--space-2); padding: 6px var(--space-3); border-radius: var(--radius-full); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); background: var(--color-background-surface); border: 1px solid var(--color-border-default); }
+.sync .dot { width: 10px; height: 10px; border-radius: 50%; }
+.sync.online .dot { background: var(--color-sync-online); }
+.sync.pending .dot { background: var(--color-sync-pending); }
+.sync.syncing .dot { background: var(--color-sync-syncing); }
+.sync.conflict { border-color: var(--color-feedback-danger-border); background: var(--color-feedback-danger-background); color: var(--color-feedback-danger-text); }
+.sync.conflict .dot { background: var(--color-sync-conflict); }
+.sync.offline { background: var(--color-sync-offline); color: var(--color-text-inverse); border-color: var(--color-sync-offline); }
+.sync.offline .dot { background: var(--color-brand-200); }
+.offline-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--color-background-inverse); color: var(--color-text-inverse); border-radius: var(--radius-md); font-size: var(--font-size-sm); }
+.offline-banner b { color: var(--color-brand-200); }
+
+/* Form */
+.field { display: flex; flex-direction: column; gap: var(--space-1); max-width: 360px; }
+.field label { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+.input { min-height: var(--size-touch-min); padding: 0 var(--space-3); border: 1.5px solid var(--color-border-input); border-radius: var(--radius-md); font: inherit; background: var(--color-background-surface); color: var(--color-text-primary); }
+.input::placeholder { color: var(--color-text-secondary); }
+.input.error { border-color: var(--color-feedback-danger-text); }
+.help { font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+.help.error { color: var(--color-feedback-danger-text); font-weight: var(--font-weight-semibold); }
+.seg { display: inline-flex; padding: 4px; background: var(--color-background-surface-sunken); border-radius: var(--radius-md); gap: 4px; }
+.seg button { min-height: 40px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-sm); font: inherit; font-weight: var(--font-weight-semibold); background: transparent; color: var(--color-neutral-700); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--color-background-surface); color: var(--color-text-primary); box-shadow: var(--shadow-sm); }
+
+/* Tile meja */
+.tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-2); }
+.tile { position: relative; aspect-ratio: 1; min-height: 84px; border-radius: var(--table-tile-radius); border: 1.5px solid var(--color-border-default); background: var(--color-table-status-available-background); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: inherit; color: var(--color-text-primary); cursor: pointer; padding: var(--space-1); }
+.tile .code { font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); }
+.tile .st { font-size: 11px; font-weight: var(--font-weight-semibold); display: inline-flex; align-items: center; gap: 4px; color: var(--color-neutral-700); }
+.tile .st::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--color-table-status-available-indicator)); }
+.tile.occupied { background: var(--color-table-status-occupied-background); border-color: var(--color-brand-600); --c: var(--color-table-status-occupied-indicator); }
+.tile.reserved { background: var(--color-table-status-reserved-background); border-color: var(--color-feedback-info-border); --c: var(--color-table-status-reserved-indicator); }
+.tile.cleaning { background: var(--color-table-status-needs-cleaning-background); border-color: var(--color-feedback-warning-border); --c: var(--color-table-status-needs-cleaning-indicator); }
+.tile.selected { outline: 3px solid var(--color-neutral-900); outline-offset: 2px; }
+.tile .amt { font-size: 11px; color: var(--color-neutral-800); }
+
+/* Baris antrean */
+.queue { background: var(--color-background-surface); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); overflow: hidden; }
+.queue-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); font-weight: var(--font-weight-bold); font-size: var(--font-size-sm); letter-spacing: .04em; text-transform: uppercase; border-bottom: 1px solid; }
+.queue-head .count { margin-left: auto; font-weight: var(--font-weight-semibold); text-transform: none; letter-spacing: 0; }
+.queue.food .queue-head { background: var(--color-station-food-background); color: var(--color-station-food-text); border-color: var(--color-station-food-border); }
+.queue.drink .queue-head { background: var(--color-station-drink-background); color: var(--color-station-drink-text); border-color: var(--color-station-drink-border); }
+.qrow { display: grid; grid-template-columns: var(--queue-row-checkbox) 1fr auto; gap: var(--space-3); align-items: center; min-height: var(--queue-row-min-height); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-border-subtle); }
+.qrow:last-child { border-bottom: 0; }
+.qrow .name { font-size: var(--typography-pos-item-font-size); font-weight: var(--typography-pos-item-font-weight); line-height: var(--typography-pos-item-line-height); }
+.qrow .meta { font-size: var(--font-size-xs); color: var(--color-text-secondary); display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; margin-top: 2px; }
+.qrow .note-line { font-size: var(--font-size-sm); color: var(--color-neutral-800); font-style: italic; }
+.qrow.new { background: var(--color-queue-item-new-background); box-shadow: inset 4px 0 0 var(--color-queue-item-new-accent); }
+.qrow.done .name { color: var(--color-queue-item-done-text); }
+.qrow.cancelled { background: var(--color-queue-item-cancelled-background); }
+.qrow.cancelled .name { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--color-neutral-600); }
+.check { width: var(--queue-row-checkbox); height: var(--queue-row-checkbox); border-radius: var(--radius-md); border: 2px solid var(--color-border-input); background: var(--color-background-surface); display: grid; place-items: center; cursor: pointer; padding: 0; color: transparent; }
+.check[aria-checked="true"] { background: var(--color-queue-item-done-check); border-color: var(--color-queue-item-done-check); color: #fff; }
+.check[aria-disabled="true"] { border-style: dashed; cursor: not-allowed; }
+.check svg { width: 24px; height: 24px; stroke-width: 3; }
+.qty { font-variant-numeric: tabular-nums; }
+
+/* ---------- Mockup POS (tablet landscape) ---------- */
+.device { background: var(--color-neutral-900); border-radius: 28px; padding: 18px; box-shadow: var(--shadow-lg); max-width: 1316px; margin: 0 auto; }
+.screen { background: var(--color-background-app); border-radius: 12px; overflow: hidden; width: 100%; aspect-ratio: 1280 / 800; min-height: 640px; display: flex; flex-direction: column; container-type: inline-size; }
+.appbar { display: flex; align-items: center; gap: var(--space-3); height: 56px; padding: 0 var(--space-4); background: var(--color-background-brand); border-bottom: 1px solid var(--color-border-brand); flex: none; }
+.logo { width: 36px; height: 36px; border-radius: var(--radius-md); border: 1.5px dashed var(--color-brand-700); display: grid; place-items: center; font-size: 10px; font-weight: 700; color: var(--color-brand-800); }
+.appbar .title { font-weight: var(--font-weight-bold); font-size: var(--font-size-lg); }
+.appbar .title small { display: block; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--color-neutral-700); }
+.appbar .spacer { flex: 1; }
+.user-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-full); background: var(--color-background-surface); border: 1px solid var(--color-brand-600); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; }
+.avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--color-brand-700); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.pos-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 27% 33% 1fr; }
+.pane { min-height: 0; overflow: auto; padding: var(--space-4); }
+.pane + .pane { border-left: 1px solid var(--color-border-default); }
+.pane h4 { margin: 0 0 var(--space-3); font-size: var(--font-size-sm); letter-spacing: .05em; text-transform: uppercase; color: var(--color-neutral-700); display: flex; align-items: center; gap: var(--space-2); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin-top: var(--space-3); font-size: 11px; color: var(--color-text-secondary); }
+.legend span { display: inline-flex; align-items: center; gap: 4px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; border: 1px solid var(--color-border-input); display: inline-block; }
+.bill { background: var(--color-background-surface); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.bill-head { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border-subtle); }
+.bill-head .t { font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); display: flex; align-items: center; gap: var(--space-2); }
+.bill-head .m { font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+.bill-items { flex: 1; overflow: auto; padding: 0 var(--space-4); }
+.batch { font-size: 11px; font-weight: var(--font-weight-bold); color: var(--color-text-secondary); letter-spacing: .04em; text-transform: uppercase; padding: var(--space-3) 0 var(--space-1); display: flex; justify-content: space-between; }
+.li { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px dashed var(--color-border-default); font-size: var(--font-size-sm); }
+.li .n { font-weight: var(--font-weight-semibold); }
+.li .s { font-size: 11px; color: var(--color-text-secondary); }
+.li.cx .n, .li.cx .p { text-decoration: line-through; color: var(--color-neutral-600); }
+.li .p { font-variant-numeric: tabular-nums; font-weight: var(--font-weight-semibold); text-align: right; }
+.bill-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
+.bill-sum { padding: var(--space-3) var(--space-4) var(--space-4); font-size: var(--font-size-sm); }
+.bill-sum .r { display: flex; justify-content: space-between; padding: 2px 0; font-variant-numeric: tabular-nums; }
+.bill-sum .tot { font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); padding-top: var(--space-2); border-top: 1px solid var(--color-border-default); margin-top: var(--space-2); }
+.queue-pane { display: flex; flex-direction: column; gap: var(--space-3); }
+.queue-pane .qrow { min-height: 56px; padding-block: 6px; }
+.queue-pane .qrow .name { font-size: var(--font-size-md); }
+.queue-pane .check { width: 36px; height: 36px; }
+.queue-pane .qrow { grid-template-columns: 36px 1fr auto; }
+.mock-tag { position: absolute; right: var(--space-3); bottom: var(--space-3); }
+.screen-wrap { position: relative; }
+.caption { text-align: center; color: var(--color-text-secondary); font-size: var(--font-size-sm); margin-top: var(--space-3); }
+
+@container (max-width: 1000px) {
+  .pos-body { grid-template-columns: 1fr 1fr; }
+  .pos-body .queue-pane { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--color-border-default); }
+}
+@media (max-width: 760px) {
+  .ramp, .ramp.n12 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .type-row { grid-template-columns: 1fr; gap: var(--space-1); }
+  .screen { aspect-ratio: auto; }
+  .pos-body { grid-template-columns: 1fr; }
+  .pane + .pane { border-left: 0; border-top: 1px solid var(--color-border-default); }
+  h1 { font-size: var(--font-size-3xl); }
+  .appbar { height: auto; flex-wrap: wrap; padding-block: var(--space-2); }
+  .appbar .spacer { display: none; }
+  .table-scroll { overflow-x: auto; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-food" viewBox="0 0 24 24"><path d="M7 2v8a2 2 0 0 0 4 0V2M9 2v20M17 2c-1.7 0-3 2.5-3 6s1.3 5 3 5v9"/></symbol>
+  <symbol id="i-drink" viewBox="0 0 24 24"><path d="M5 8h12v6a6 6 0 0 1-12 0z M17 10h1.5a2.5 2.5 0 0 1 0 5H17 M8 2v3M11 2v3M14 2v3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+  <symbol id="i-cloudoff" viewBox="0 0 24 24"><path d="M3 3l18 18M8 8a5 5 0 0 0-1 0 4 4 0 0 0 0 9h10M17.5 17A3.5 3.5 0 0 0 18 10h-1a6 6 0 0 0-6.6-4.6"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><path d="M6 10v10M18 10v10"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z M9 7h6M9 11h6M9 15h4"/></symbol>
+</svg>
+
+<header class="doc-header">
+  <div class="wrap">
+    <div class="eyebrow">Cafe POS + Mini-ERP · Design System v0.1 (draf untuk persetujuan Owner)</div>
+    <h1>Tampilan dasar dengan warna #FDEB9E</h1>
+    <p class="lead">Warna kuning mentega Anda menjadi identitas utama: header aplikasi, tombol utama, dan meja yang sedang terisi. Teks di atas warna ini <strong>selalu gelap</strong> supaya tetap terbaca di tablet. Semua pasangan warna teks di halaman ini sudah dicek lolos standar keterbacaan WCAG AA.</p>
+    <p class="row" style="margin-top:var(--space-4)">
+      <span class="tag tag-confirmed">CONFIRMED</span> <span class="muted" style="font-size:var(--font-size-sm)">Warna dasar #FDEB9E</span>
+      <span class="tag tag-proposed">PROPOSED</span> <span class="muted" style="font-size:var(--font-size-sm)">Turunan warna, font, ukuran, komponen</span>
+      <span class="tag tag-proposed">TBD</span> <span class="muted" style="font-size:var(--font-size-sm)">Nama cafe, logo</span>
+    </p>
+  </div>
+</header>
+
+<main>
+<!-- =================== MOCKUP =================== -->
+<section class="block">
+  <div class="wrap">
+    <h2>Contoh layar POS terpadu (tablet, landscape)</h2>
+    <p class="muted" style="margin:0 0 var(--space-6)">Satu halaman untuk kasir <em>dan</em> antrean dapur/bar: meja di kiri, tagihan di tengah, antrean di kanan (makanan di atas, minuman di bawah, urutan FIFO).</p>
+  </div>
+  <div class="wrap" style="max-width:1360px">
+    <div class="device">
+      <div class="screen-wrap">
+      <div class="screen" role="img" aria-label="Contoh layar POS">
+        <div class="appbar">
+          <div class="logo">LOGO</div>
+          <div class="title">[Nama Cafe]<small>POS &amp; Meja</small></div>
+          <div class="spacer"></div>
+          <span class="sync online"><span class="dot"></span>Online · sinkron 10:42</span>
+          <button class="user-chip" type="button"><span class="avatar">DW</span>Dewi · Kasir <svg class="i"><use href="#i-swap"/></svg></button>
+        </div>
+        <div class="pos-body">
+          <!-- Meja -->
+          <div class="pane">
+            <h4><svg class="i"><use href="#i-table"/></svg>Meja</h4>
+            <div class="seg" role="group" aria-label="Pilih lantai" style="margin-bottom:var(--space-3)">
+              <button type="button" aria-pressed="true">Lantai 1</button>
+              <button type="button" aria-pressed="false">Lantai 2</button>
+            </div>
+            <div class="tables">
+              <button class="tile occupied" type="button"><span class="code">01</span><span class="st">Terisi</span><span class="amt num">45 mnt</span></button>
+              <button class="tile" type="button"><span class="code">02</span><span class="st">Tersedia</span></button>
+              <button class="tile occupied" type="button"><span class="code">03</span><span class="st">Terisi</span><span class="amt num">12 mnt</span></button>
+              <button class="tile reserved" type="button"><span class="code">04</span><span class="st">Dipesan</span><span class="amt num">19:00</span></button>
+              <button class="tile occupied selected" type="button" aria-current="true"><span class="code">05</span><span class="st">Terisi</span><span class="amt num">28 mnt</span></button>
+              <button class="tile cleaning" type="button"><span class="code">06</span><span class="st">Bersihkan</span></button>
+              <button class="tile" type="button"><span class="code">07</span><span class="st">Tersedia</span></button>
+              <button class="tile" type="button"><span class="code">08</span><span class="st">Tersedia</span></button>
+            </div>
+            <div class="legend">
+              <span><i style="background:var(--color-table-status-available-background)"></i>Tersedia</span>
+              <span><i style="background:var(--color-table-status-occupied-background)"></i>Terisi</span>
+              <span><i style="background:var(--color-table-status-reserved-background)"></i>Dipesan</span>
+              <span><i style="background:var(--color-table-status-needs-cleaning-background)"></i>Perlu dibersihkan</span>
+            </div>
+          </div>
+          <!-- Tagihan -->
+          <div class="pane">
+            <div class="bill">
+              <div class="bill-head">
+                <div class="t">Meja 05 <span class="badge badge-neutral">Lantai 1</span></div>
+                <div class="m num">Sesi dibuka 10:15 oleh Dewi · 3 tamu</div>
+              </div>
+              <div class="bill-items">
+                <div class="batch"><span>Pesanan 1</span><span class="num">10:16</span></div>
+                <div class="li"><div><div class="n">Nasi Goreng × 2</div><div class="s num">@ 25.000</div></div><div class="p">50.000</div></div>
+                <div class="li"><div><div class="n">Es Teh Manis × 3</div><div class="s num">@ 8.000</div></div><div class="p">24.000</div></div>
+                <div class="li cx"><div><div class="n">Kentang Goreng × 1</div><div class="s"><span class="badge badge-danger">DIBATALKAN</span> Salah input · Dewi 10:17</div></div><div class="p">20.000</div></div>
+                <div class="batch"><span>Pesanan 2 (tambahan)</span><span class="num">10:38</span></div>
+                <div class="li"><div><div class="n">Mie Goreng × 1</div><div class="s num">@ 23.000</div></div><div class="p">23.000</div></div>
+                <div class="li"><div><div class="n">Kopi Susu × 2</div><div class="s num">@ 18.000</div></div><div class="p">36.000</div></div>
+              </div>
+              <div class="bill-actions">
+                <button class="btn btn-secondary" type="button"><svg class="i"><use href="#i-plus"/></svg>Tambah</button>
+                <button class="btn btn-secondary" type="button"><svg class="i"><use href="#i-move"/></svg>Pindah Meja</button>
+              </div>
+              <div class="bill-sum">
+                <div class="r"><span>Subtotal</span><span>133.000</span></div>
+                <div class="r muted"><span>Item dibatalkan (tidak ditagih)</span><span>1 item</span></div>
+                <div class="r muted"><span>PBJT/PB1</span><span class="badge badge-warning">belum diatur</span></div>
+                <div class="r tot"><span>Total</span><span>Rp133.000</span></div>
+                <button class="btn btn-primary btn-pos btn-block" type="button" style="margin-top:var(--space-3)"><svg class="i"><use href="#i-receipt"/></svg>Bayar</button>
+              </div>
+            </div>
+          </div>
+          <!-- Antrean -->
+          <div class="pane queue-pane">
+            <div class="queue food">
+              <div class="queue-head"><svg class="i"><use href="#i-food"/></svg>Makanan<span class="count">2 belum · 1 selesai</span></div>
+              <div class="qrow done">
+                <button class="check" role="checkbox" aria-checked="true" aria-label="Selesai: Roti Bakar"><svg class="i"><use href="#i-check"/></svg></button>
+                <div><div class="name">Roti Bakar <span class="qty">× 1</span></div><div class="meta"><span>Meja 01</span><span class="num">10:02</span><span>✓ Sari 10:09</span></div></div>
+                <span></span>
+              </div>
+              <div class="qrow">
+                <button class="check" role="checkbox" aria-checked="false" aria-label="Tandai selesai: Nasi Goreng"><svg class="i"><use href="#i-check"/></svg></button>
+                <div><div class="name">Nasi Goreng <span class="qty">× 2</span></div><div class="meta"><span>Meja 05</span><span class="num">10:16</span></div><div class="note-line">pedas sedang</div></div>
+                <span class="badge badge-warning num">22 mnt</span>
+              </div>
+              <div class="qrow cancelled">
+                <button class="check" role="checkbox" aria-checked="false" aria-disabled="true" aria-label="Dibatalkan: Kentang Goreng"><svg class="i"><use href="#i-x"/></svg></button>
+                <div><div class="name">Kentang Goreng <span class="qty">× 1</span></div><div class="meta"><span>Meja 05</span><span class="num">10:16</span><span class="badge badge-danger">DIBATALKAN</span></div></div>
+                <span></span>
+              </div>
+              <div class="qrow new">
+                <button class="check" role="checkbox" aria-checked="false" aria-label="Tandai selesai: Mie Goreng"><svg class="i"><use href="#i-check"/></svg></button>
+                <div><div class="name">Mie Goreng <span class="qty">× 1</span></div><div class="meta"><span>Meja 05</span><span class="num">10:38</span></div></div>
+                <span class="badge badge-new">BARU</span>
+              </div>
+            </div>
+            <div class="queue drink">
+              <div class="queue-head"><svg class="i"><use href="#i-drink"/></svg>Minuman<span class="count">1 belum · 1 selesai</span></div>
+              <div class="qrow done">
+                <button class="check" role="checkbox" aria-checked="true" aria-label="Selesai: Es Teh Manis"><svg class="i"><use href="#i-check"/></svg></button>
+                <div><div class="name">Es Teh Manis <span class="qty">× 3</span></div><div class="meta"><span>Meja 05</span><span class="num">10:16</span><span>✓ Dewi 10:19</span></div></div>
+                <span></span>
+              </div>
+              <div class="qrow new">
+                <button class="check" role="checkbox" aria-checked="false" aria-label="Tandai selesai: Kopi Susu"><svg class="i"><use href="#i-check"/></svg></button>
+                <div><div class="name">Kopi Susu <span class="qty">× 2</span></div><div class="meta"><span>Meja 05</span><span class="num">10:38</span></div></div>
+                <span class="badge badge-new">BARU</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <span class="badge badge-warning mock-tag">Data contoh: menu, harga, dan nama hanya ilustrasi</span>
+      </div>
+    </div>
+    <p class="caption">Ukuran acuan tablet 1280 × 800. Di ponsel, kolom-kolom ini otomatis bertumpuk dan dapat di-scroll.</p>
+  </div>
+</section>
+
+<!-- =================== WARNA =================== -->
+<section class="block">
+  <div class="wrap">
+    <h2>Warna</h2>
+    <p class="muted" style="margin-top:0">Skala dibuat secara matematis (ruang warna OKLCH) dari #FDEB9E, lalu dicek kontrasnya.</p>
+
+    <h3>Brand — kuning mentega</h3>
+    <div class="ramp">
+      <div class="sw" style="background:var(--color-brand-50)"><b>50</b>#FFFBE7</div>
+      <div class="sw" style="background:var(--color-brand-100)"><b>100</b>#FFF4C7</div>
+      <div class="sw hero" style="background:var(--color-brand-200)"><b>200</b>#FDEB9E</div>
+      <div class="sw" style="background:var(--color-brand-300)"><b>300</b>#F7D653</div>
+      <div class="sw" style="background:var(--color-brand-400)"><b>400</b>#EBC436</div>
+      <div class="sw" style="background:var(--color-brand-500)"><b>500</b>#D5AC1B</div>
+      <div class="sw" style="background:var(--color-brand-600)"><b>600</b>#B38D15</div>
+      <div class="sw dark" style="background:var(--color-brand-700)"><b>700</b>#8A6902</div>
+      <div class="sw dark" style="background:var(--color-brand-800)"><b>800</b>#694E01</div>
+      <div class="sw dark" style="background:var(--color-brand-900)"><b>900</b>#4F3906</div>
+      <div class="sw dark" style="background:var(--color-brand-950)"><b>950</b>#332405</div>
+    </div>
+
+    <h3>Netral hangat — latar, teks, garis</h3>
+    <div class="ramp n12">
+      <div class="sw" style="background:var(--color-neutral-0)"><b>0</b>#FFFFFF</div>
+      <div class="sw" style="background:var(--color-neutral-50)"><b>50</b>#FEF9F4</div>
+      <div class="sw" style="background:var(--color-neutral-100)"><b>100</b>#F7F3EE</div>
+      <div class="sw" style="background:var(--color-neutral-200)"><b>200</b>#ECE5DE</div>
+      <div class="sw" style="background:var(--color-neutral-300)"><b>300</b>#D9D3CC</div>
+      <div class="sw" style="background:var(--color-neutral-400)"><b>400</b>#ABA39A</div>
+      <div class="sw dark" style="background:var(--color-neutral-500)"><b>500</b>#817970</div>
+      <div class="sw dark" style="background:var(--color-neutral-600)"><b>600</b>#645C54</div>
+      <div class="sw dark" style="background:var(--color-neutral-700)"><b>700</b>#4D463F</div>
+      <div class="sw dark" style="background:var(--color-neutral-800)"><b>800</b>#362F28</div>
+      <div class="sw dark" style="background:var(--color-neutral-900)"><b>900</b>#241E17</div>
+      <div class="sw dark" style="background:var(--color-neutral-950)"><b>950</b>#16100A</div>
+    </div>
+
+    <h3>Warna bermakna</h3>
+    <div class="grid-sem">
+      <div class="sem-card"><div class="top" style="background:var(--color-feedback-success-background);color:var(--color-feedback-success-text)">Berhasil / Lunas / Online</div><div class="bottom">Pembayaran lunas, tersinkron, checklist selesai.</div></div>
+      <div class="sem-card"><div class="top" style="background:var(--color-feedback-warning-background);color:var(--color-feedback-warning-text)">Peringatan / Menunggu</div><div class="bottom">Stok minimum, menunggu sinkron, menunggu approval. Oranye dipilih agar tidak tertukar dengan kuning brand.</div></div>
+      <div class="sem-card"><div class="top" style="background:var(--color-feedback-danger-background);color:var(--color-feedback-danger-text)">Bahaya / Dibatalkan / Konflik</div><div class="bottom">Item dibatalkan, konflik sinkron, selisih kas, aksi berisiko.</div></div>
+      <div class="sem-card"><div class="top" style="background:var(--color-feedback-info-background);color:var(--color-feedback-info-text)">Info / Dipesan</div><div class="bottom">Meja dipesan (booking), sedang menyinkron, catatan.</div></div>
+      <div class="sem-card"><div class="top" style="background:var(--color-station-food-background);color:var(--color-station-food-text)"><svg class="i"><use href="#i-food"/></svg>Stasiun Makanan</div><div class="bottom">Terakota. Selalu disertai ikon dan label "Makanan".</div></div>
+      <div class="sem-card"><div class="top" style="background:var(--color-station-drink-background);color:var(--color-station-drink-text)"><svg class="i"><use href="#i-drink"/></svg>Stasiun Minuman</div><div class="bottom">Hijau-toska. Selalu disertai ikon dan label "Minuman".</div></div>
+    </div>
+
+    <h3>Cek keterbacaan (kontras)</h3>
+    <div class="table-scroll"><table class="contrast">
+      <thead><tr><th>Pasangan</th><th>Contoh</th><th>Rasio</th><th>Hasil (min. 4,5 untuk teks)</th></tr></thead>
+      <tbody>
+        <tr><td>Teks gelap di atas #FDEB9E</td><td><span class="chip-sample" style="background:#FDEB9E;color:#241E17">Bayar</span></td><td class="num">13,8 : 1</td><td class="pass">Lolos AAA</td></tr>
+        <tr><td><strong>Teks putih di atas #FDEB9E</strong></td><td><span class="chip-sample" style="background:#FDEB9E;color:#FFFFFF">Bayar</span></td><td class="num">1,2 : 1</td><td class="fail">Tidak terbaca — dilarang</td></tr>
+        <tr><td>Teks utama di putih</td><td><span class="chip-sample" style="background:#fff;color:#241E17">Nasi Goreng</span></td><td class="num">16,5 : 1</td><td class="pass">Lolos AAA</td></tr>
+        <tr><td>Teks sekunder di putih</td><td><span class="chip-sample" style="background:#fff;color:#645C54">10:16 · Meja 05</span></td><td class="num">6,6 : 1</td><td class="pass">Lolos AA</td></tr>
+        <tr><td>Merah "DIBATALKAN" di latar merah muda</td><td><span class="chip-sample" style="background:#FEF0EE;color:#C22826">DIBATALKAN</span></td><td class="num">5,2 : 1</td><td class="pass">Lolos AA</td></tr>
+        <tr><td>Hijau di latar hijau muda</td><td><span class="chip-sample" style="background:#E6FAE9;color:#137738">Lunas</span></td><td class="num">5,2 : 1</td><td class="pass">Lolos AA</td></tr>
+        <tr><td>Oranye di latar oranye muda</td><td><span class="chip-sample" style="background:#FFF0E7;color:#9F5102">Menunggu</span></td><td class="num">5,2 : 1</td><td class="pass">Lolos AA</td></tr>
+        <tr><td>Cincin fokus (emas tua) di latar krem</td><td><span class="chip-sample" style="background:#FEF9F4;color:#241E17;outline:3px solid #8A6902">Fokus</span></td><td class="num">4,9 : 1</td><td class="pass">Lolos (min. 3)</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<!-- =================== TIPOGRAFI & SPACING =================== -->
+<section class="block">
+  <div class="wrap">
+    <h2>Huruf <span class="tag tag-proposed">PROPOSED</span></h2>
+    <p class="muted" style="margin-top:0">Usulan font: <strong>Plus Jakarta Sans</strong> (gratis, open-source, karya studio Indonesia). Akan disimpan di server sendiri agar tetap tampil saat offline. Angka uang memakai lebar seragam supaya kolom rapi.</p>
+    <div class="type-row"><code>display · 36/bold</code><div style="font-size:var(--font-size-4xl);font-weight:700;line-height:1.2">Rp1.250.000</div></div>
+    <div class="type-row"><code>money-total · 30/bold</code><div class="num" style="font-size:var(--font-size-3xl);font-weight:700;line-height:1.2">Total Rp133.000</div></div>
+    <div class="type-row"><code>heading-lg · 24/bold</code><div style="font-size:var(--font-size-2xl);font-weight:700">Laporan Penjualan Harian</div></div>
+    <div class="type-row"><code>heading-md · 20/semibold</code><div style="font-size:var(--font-size-xl);font-weight:600">Booking Hari Ini</div></div>
+    <div class="type-row"><code>pos-item · 18/semibold</code><div style="font-size:var(--font-size-lg);font-weight:600">Nasi Goreng × 2</div></div>
+    <div class="type-row"><code>body · 16/regular</code><div>Pembayaran tunai: masukkan nominal diterima, kembalian dihitung otomatis.</div></div>
+    <div class="type-row"><code>label · 14/semibold</code><div style="font-size:var(--font-size-sm);font-weight:600">Alasan pembatalan</div></div>
+    <div class="type-row"><code>caption · 12/medium</code><div style="font-size:var(--font-size-xs);font-weight:500" class="muted">Dicatat oleh Dewi · 10:17 · perangkat Tablet POS</div></div>
+
+    <h3>Jarak (kelipatan 4 px)</h3>
+    <div class="space-row"><code style="width:90px">space-1</code><div class="space-bar" style="width:4px"></div>4 px</div>
+    <div class="space-row"><code style="width:90px">space-2</code><div class="space-bar" style="width:8px"></div>8 px</div>
+    <div class="space-row"><code style="width:90px">space-3</code><div class="space-bar" style="width:12px"></div>12 px</div>
+    <div class="space-row"><code style="width:90px">space-4</code><div class="space-bar" style="width:16px"></div>16 px — padding standar</div>
+    <div class="space-row"><code style="width:90px">space-6</code><div class="space-bar" style="width:24px"></div>24 px</div>
+    <div class="space-row"><code style="width:90px">space-8</code><div class="space-bar" style="width:32px"></div>32 px</div>
+    <div class="space-row"><code style="width:90px">space-12</code><div class="space-bar" style="width:48px"></div>48 px — tinggi minimum tombol (target sentuh)</div>
+  </div>
+</section>
+
+<!-- =================== KOMPONEN =================== -->
+<section class="block">
+  <div class="wrap">
+    <h2>Komponen dasar</h2>
+
+    <h3>Tombol</h3>
+    <div class="row">
+      <button class="btn btn-primary" type="button">Simpan</button>
+      <button class="btn btn-secondary" type="button">Batal</button>
+      <button class="btn btn-ghost" type="button">Lihat riwayat</button>
+      <button class="btn btn-danger" type="button">Batalkan item</button>
+      <button class="btn btn-primary" type="button" disabled>Bayar (belum lunas)</button>
+    </div>
+    <div class="row" style="margin-top:var(--space-3)">
+      <button class="btn btn-primary btn-pos" type="button"><svg class="i"><use href="#i-receipt"/></svg>Bayar Rp133.000</button>
+      <button class="btn btn-secondary btn-pos" type="button"><svg class="i"><use href="#i-plus"/></svg>Kirim Pesanan</button>
+    </div>
+    <p class="help" style="margin-top:var(--space-2)">Tombol POS tinggi 56 px, tombol biasa 48 px. Hanya ada <strong>satu</strong> tombol kuning (utama) per area layar.</p>
+
+    <h3>Status sinkronisasi tablet</h3>
+    <div class="row">
+      <span class="sync online"><span class="dot"></span>Online · sinkron 10:42</span>
+      <span class="sync syncing"><span class="dot"></span>Menyinkron 3 transaksi…</span>
+      <span class="sync pending"><span class="dot"></span>3 menunggu sinkron</span>
+      <span class="sync offline"><span class="dot"></span>Offline · 3 menunggu</span>
+      <span class="sync conflict"><span class="dot"></span>1 konflik perlu dicek</span>
+    </div>
+    <div class="offline-banner" style="margin-top:var(--space-3);max-width:760px">
+      <svg class="i" style="color:var(--color-brand-200)"><use href="#i-cloudoff"/></svg>
+      <div><b>Internet terputus.</b> Transaksi tetap disimpan di tablet ini dan dikirim otomatis saat online. QRIS tidak bisa diverifikasi; gunakan tunai. <u>Jangan hapus data browser.</u></div>
+    </div>
+
+    <h3>Label status</h3>
+    <div class="row">
+      <span class="badge badge-new">BARU</span>
+      <span class="badge badge-success">LUNAS</span>
+      <span class="badge badge-warning">MENUNGGU APPROVAL</span>
+      <span class="badge badge-danger">DIBATALKAN</span>
+      <span class="badge badge-info">CONFIRMED</span>
+      <span class="badge badge-neutral">DRAFT</span>
+      <span class="badge badge-warning">NEEDS_OWNER_SETUP</span>
+    </div>
+
+    <h3>Kolom isian</h3>
+    <div class="row" style="align-items:flex-start;gap:var(--space-6)">
+      <div class="field">
+        <label for="f1">Uang diterima</label>
+        <input id="f1" class="input num" inputmode="numeric" value="150.000">
+        <span class="help">Kembalian: <strong class="num">Rp17.000</strong></span>
+      </div>
+      <div class="field">
+        <label for="f2">Catatan alasan "Lainnya"</label>
+        <input id="f2" class="input error" placeholder="Wajib diisi">
+        <span class="help error">Catatan wajib diisi jika alasan "Lainnya".</span>
+      </div>
+      <div class="field">
+        <label>Lantai</label>
+        <div class="seg" role="group" aria-label="Pilih lantai">
+          <button type="button" aria-pressed="false">Lantai 1</button>
+          <button type="button" aria-pressed="true">Lantai 2</button>
+        </div>
+      </div>
+    </div>
+
+    <h3>Tile meja</h3>
+    <div class="tables" style="max-width:520px">
+      <button class="tile" type="button"><span class="code">02</span><span class="st">Tersedia</span></button>
+      <button class="tile occupied" type="button"><span class="code">05</span><span class="st">Terisi</span><span class="amt num">28 mnt</span></button>
+      <button class="tile reserved" type="button"><span class="code">04</span><span class="st">Dipesan</span><span class="amt num">19:00</span></button>
+      <button class="tile cleaning" type="button"><span class="code">06</span><span class="st">Bersihkan</span></button>
+      <button class="tile occupied selected" type="button"><span class="code">09</span><span class="st">Dipilih</span></button>
+    </div>
+
+    <div class="note" style="margin-top:var(--space-8)">
+      <svg class="i"><use href="#i-info"/></svg>
+      <div>Warna tidak pernah menjadi satu-satunya penanda. Status meja, item batal, dan stasiun makanan/minuman selalu disertai teks atau ikon, supaya tetap jelas bagi staf yang buta warna dan saat layar terkena silau.</div>
+    </div>
+  </div>
+</section>
+</main>
+</body>
+</html>

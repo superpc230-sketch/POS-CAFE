@@ -1,0 +1,844 @@
+# 04 — ERD dan Rancangan Database (PROPOSED)
+
+Database: PostgreSQL 16. ERD dibagi per modul supaya mudah dibaca. Kolom yang ditampilkan adalah kolom kunci; kolom standar berikut ada di hampir semua tabel dan tidak diulang:
+
+| Kolom standar | Isi |
+|---|---|
+| `id uuid` | UUIDv7. Untuk data POS dibuat di tablet. |
+| `outlet_id uuid` | Cabang. Saat ini hanya satu outlet. |
+| `created_at`, `created_by` | Waktu server (UTC) dan pembuat. |
+| `updated_at`, `version int` | Versi baris untuk mendeteksi perubahan bersamaan. |
+
+Aturan umum:
+- Uang = `bigint` Rupiah. Jumlah stok = `numeric(14,3)` dalam **satuan dasar** item.
+- Data keuangan dan stok memakai **buku besar (ledger)**: baris baru untuk setiap perubahan, saldo = jumlah baris. Tidak ada `UPDATE saldo = ...`.
+- Status memakai enum teks dengan `CHECK` constraint.
+
+## 1. Inti: outlet, akun, akses, perangkat, audit
+
+```mermaid
+erDiagram
+  OUTLETS ||--o{ USERS : "punya"
+  OUTLETS ||--o{ DEVICES : "punya"
+  EMPLOYEES |o--o| USERS : "akun terkait"
+  USERS ||--o{ USER_ROLES : ""
+  ROLES ||--o{ USER_ROLES : ""
+  ROLES ||--o{ ROLE_PERMISSIONS : ""
+  PERMISSIONS ||--o{ ROLE_PERMISSIONS : ""
+  USERS ||--o{ APPROVAL_GRANTS : "diberi wewenang"
+  USERS ||--o{ AUTH_SESSIONS : "login"
+  DEVICES ||--o{ AUTH_SESSIONS : "dari perangkat"
+  USERS ||--o{ DEVICE_USER_PINS : "Quick Switch"
+  DEVICES ||--o{ DEVICE_USER_PINS : ""
+  USERS ||--o{ AUDIT_LOGS : "pelaku"
+
+  OUTLETS {
+    uuid id PK
+    text name
+    text timezone "TBD T4, mis. Asia/Jakarta"
+  }
+  SYSTEM_SETUP {
+    int id PK "selalu 1 (CHECK id = 1)"
+    uuid owner_user_id FK
+    timestamptz completed_at "terisi = setup terkunci"
+  }
+  USERS {
+    uuid id PK
+    text username UK
+    text display_name
+    text password_hash "Argon2id"
+    bool is_owner
+    uuid employee_id FK "nullable, unik"
+    text status "ACTIVE | DISABLED"
+    bool must_change_credential
+    timestamptz last_login_at
+  }
+  ROLES {
+    uuid id PK
+    text code UK "OWNER, SUPERVISOR, KASIR, STOK, KARYAWAN"
+    text name
+  }
+  PERMISSIONS {
+    text code PK "mis. pos.order.cancel"
+    text description
+  }
+  ROLE_PERMISSIONS {
+    uuid role_id FK
+    text permission_code FK
+  }
+  USER_ROLES {
+    uuid user_id FK
+    uuid role_id FK
+    uuid outlet_id FK
+  }
+  APPROVAL_GRANTS {
+    uuid id PK
+    uuid user_id FK
+    text scope "waste.approve, purchase.approve, karaoke.min_order_override, ..."
+    uuid granted_by FK
+    timestamptz granted_at
+    timestamptz revoked_at
+    uuid revoked_by FK
+  }
+  AUTH_SESSIONS {
+    uuid id PK
+    uuid user_id FK
+    uuid device_id FK
+    text token_hash
+    inet ip
+    text user_agent
+    timestamptz last_seen_at
+    timestamptz expires_at
+    timestamptz revoked_at
+    uuid revoked_by FK
+  }
+  DEVICES {
+    uuid id PK
+    text name "mis. Tablet POS Kasir"
+    bool is_offline_pos "hanya satu yang aktif"
+    text device_token_hash
+    timestamptz last_sync_at
+    timestamptz revoked_at
+  }
+  DEVICE_USER_PINS {
+    uuid device_id FK
+    uuid user_id FK
+    text pin_verifier "hash PIN, untuk login offline"
+    int failed_attempts
+    timestamptz locked_until
+  }
+  LOGIN_ATTEMPTS {
+    uuid id PK
+    text username
+    inet ip
+    bool success
+    timestamptz at
+  }
+  AUDIT_LOGS {
+    uuid id PK
+    uuid actor_user_id FK
+    uuid employee_id FK
+    text action "mis. order.item.cancel"
+    text entity_type
+    uuid entity_id
+    jsonb before_data
+    jsonb after_data
+    text reason
+    timestamptz server_time
+    timestamptz device_time "jika offline"
+    uuid device_id FK
+    uuid session_id FK
+    text source "ONLINE | OFFLINE"
+    uuid event_id "tautan ke sync_events"
+  }
+```
+
+Catatan:
+- `AUDIT_LOGS` hanya boleh `INSERT` (hak `UPDATE`/`DELETE` dicabut dari user database aplikasi).
+- `APPROVAL_GRANTS` terpisah dari role (B4): Owner bisa memberi/mencabut wewenang approve per jenis tanpa mengubah role.
+- Indeks unik parsial: hanya satu `DEVICES` dengan `is_offline_pos = true AND revoked_at IS NULL` per outlet.
+
+## 2. POS: meja, menu, sesi, item, pembayaran
+
+```mermaid
+erDiagram
+  FLOORS ||--o{ TABLES : ""
+  MENU_CATEGORIES ||--o{ MENU_ITEMS : ""
+  MENU_ITEMS ||--o{ MENU_PRICE_HISTORY : ""
+  TABLES ||--o{ TABLE_SESSIONS : "dipakai"
+  TABLE_SESSIONS ||--o{ TABLE_SESSION_MOVES : "pindah meja"
+  TABLE_SESSIONS ||--o{ ORDER_BATCHES : "kirim pesanan"
+  ORDER_BATCHES ||--o{ ORDER_ITEMS : ""
+  MENU_ITEMS ||--o{ ORDER_ITEMS : "snapshot"
+  ORDER_ITEMS ||--o{ ORDER_ITEM_CHECKS : "centang/uncheck"
+  ORDER_ITEMS ||--o| ITEM_CANCELLATIONS : ""
+  TABLE_SESSIONS ||--o{ PAYMENTS : ""
+  TABLE_SESSIONS ||--o{ BILL_ADJUSTMENTS : "diskon (TBD T2)"
+  TABLE_SESSIONS ||--o{ RECEIPT_PRINTS : ""
+  TAX_RULES ||--o{ TABLE_SESSIONS : "snapshot pajak"
+
+  FLOORS {
+    uuid id PK
+    text name "Lantai 1, Lantai 2"
+    int sort_order
+  }
+  TABLES {
+    uuid id PK
+    uuid floor_id FK
+    text code "05"
+    text status "AVAILABLE | OCCUPIED | RESERVED | NEEDS_CLEANING"
+    bool is_active
+  }
+  MENU_CATEGORIES {
+    uuid id PK
+    text name
+    text station "FOOD | DRINK"
+  }
+  MENU_ITEMS {
+    uuid id PK
+    uuid category_id FK
+    text name
+    text station "FOOD | DRINK"
+    bigint price "TBD 6"
+    bool is_active
+  }
+  MENU_PRICE_HISTORY {
+    uuid id PK
+    uuid menu_item_id FK
+    bigint price
+    timestamptz effective_from
+    uuid changed_by FK
+  }
+  TAX_RULES {
+    uuid id PK
+    text name "PBJT/PB1 (TBD 5)"
+    int rate_basis_points
+    bool price_includes_tax
+    text rounding_mode
+    timestamptz active_from
+  }
+  TABLE_SESSIONS {
+    uuid id PK "dibuat di tablet"
+    uuid table_id FK "nullable jika takeaway (TBD 20)"
+    uuid booking_id FK "nullable"
+    text status "OPEN | PAID | VOID"
+    int guest_count
+    uuid opened_by FK
+    timestamptz opened_at
+    timestamptz closed_at
+    uuid tax_rule_id FK
+    jsonb tax_snapshot
+    bigint subtotal "dihitung ulang server"
+    bigint tax_amount
+    bigint total
+    uuid device_id FK
+  }
+  TABLE_SESSION_MOVES {
+    uuid id PK
+    uuid session_id FK
+    uuid from_table_id FK
+    uuid to_table_id FK
+    uuid moved_by FK
+    timestamptz moved_at
+  }
+  ORDER_BATCHES {
+    uuid id PK
+    uuid session_id FK
+    int batch_no "Pesanan 1, 2, ..."
+    uuid sent_by FK
+    timestamptz sent_at_device
+    timestamptz sent_at_server
+  }
+  ORDER_ITEMS {
+    uuid id PK
+    uuid batch_id FK
+    uuid session_id FK
+    uuid menu_item_id FK
+    text name_snapshot
+    bigint unit_price_snapshot
+    int qty
+    text station "FOOD | DRINK"
+    text note
+    uuid recipe_version_id FK "snapshot BOM"
+    text status "ACTIVE | CANCELLED"
+    bool is_done "nilai terakhir checklist"
+  }
+  ORDER_ITEM_CHECKS {
+    uuid id PK
+    uuid order_item_id FK
+    bool checked "true = centang, false = uncheck"
+    uuid actor_user_id FK
+    timestamptz device_time
+  }
+  ITEM_CANCELLATIONS {
+    uuid id PK
+    uuid order_item_id FK "unik"
+    text reason_code "SALAH_INPUT | BERUBAH_PIKIRAN | STOK_HABIS | TERLALU_LAMA | KESALAHAN_OPERASIONAL | LAINNYA"
+    text note "wajib jika LAINNYA"
+    bool was_done "untuk laporan pengecualian"
+    bigint value_snapshot
+    uuid cancelled_by FK
+    timestamptz device_time
+  }
+  PAYMENTS {
+    uuid id PK "dibuat di tablet"
+    uuid session_id FK
+    text method "CASH | QRIS | DEPOSIT_APPLIED"
+    bigint amount "porsi untuk tagihan"
+    bigint cash_received "tunai saja"
+    bigint change_given "tunai saja"
+    text status "PENDING_VERIFICATION | VERIFIED | FAILED | VOIDED"
+    text qris_reference
+    uuid verified_by FK
+    timestamptz verified_at
+    uuid recorded_by FK
+  }
+  BILL_ADJUSTMENTS {
+    uuid id PK
+    uuid session_id FK
+    text kind "DISCOUNT | PROMO | KARAOKE_EXTENSION"
+    bigint amount
+    text reason
+    uuid approved_by FK
+  }
+  RECEIPT_PRINTS {
+    uuid id PK
+    uuid session_id FK
+    bool is_reprint
+    uuid printed_by FK
+  }
+```
+
+Constraint penting:
+- Sesi baru bisa `PAID` hanya jika `SUM(payments.amount WHERE status = VERIFIED) = total`. Pembayaran QRIS `PENDING_VERIFICATION` tidak dihitung (C5).
+- Satu meja hanya boleh punya satu sesi `OPEN` (indeks unik parsial `table_id WHERE status = 'OPEN'`).
+- Total sesi selalu **dihitung ulang di server** dari item aktif + pajak; nilai dari tablet hanya dibandingkan (jika berbeda → CONFLICT).
+
+## 3. Sinkronisasi
+
+```mermaid
+erDiagram
+  DEVICES ||--o{ SYNC_EVENTS : "mengirim"
+  SYNC_EVENTS ||--o| SYNC_CONFLICTS : ""
+
+  SYNC_EVENTS {
+    uuid event_id PK "idempotency key"
+    uuid device_id FK
+    bigint device_seq "unik per device"
+    text event_type "session.opened, items.sent, item.checked, item.cancelled, payment.cash, ..."
+    jsonb payload
+    uuid actor_user_id FK
+    timestamptz device_time
+    timestamptz received_at
+    text status "SYNCED | CONFLICT | REJECTED"
+    jsonb result "dikembalikan sama persis saat retry"
+  }
+  SYNC_CONFLICTS {
+    uuid id PK
+    uuid event_id FK
+    text kind "PRICE_CHANGED | SESSION_MODIFIED_ELSEWHERE | TABLE_RESERVED | OVERPAYMENT | USER_DISABLED"
+    jsonb details
+    text resolution "ACCEPTED | ADJUSTED | VOIDED"
+    uuid resolved_by FK
+    timestamptz resolved_at
+  }
+```
+
+`UNIQUE (device_id, device_seq)` + `PRIMARY KEY (event_id)` menjamin event yang sama tidak pernah diproses dua kali.
+
+## 4. Booking, karaoke, aset
+
+```mermaid
+erDiagram
+  BOOKINGS ||--o{ BOOKING_LOCKS : "mengunci slot"
+  BOOKINGS ||--o{ BOOKING_DEPOSITS : "DP"
+  BOOKINGS ||--o{ BOOKING_RESCHEDULES : ""
+  BOOKINGS |o--o| TABLE_SESSIONS : "ditautkan saat datang"
+  BOOKING_DEPOSITS ||--o{ DEPOSIT_APPLICATIONS : "diterapkan ke tagihan"
+  BOOKING_DEPOSITS ||--o| DEPOSIT_FORFEITURES : "hangus"
+  TABLE_SESSIONS ||--o{ KARAOKE_SESSIONS : ""
+  KARAOKE_SESSIONS ||--o{ KARAOKE_EXTENSIONS : ""
+  ASSETS ||--o{ ASSET_ASSIGNMENTS : ""
+  BOOKINGS ||--o{ ASSET_ASSIGNMENTS : ""
+  ASSETS ||--o{ DAMAGE_REPORTS : ""
+  DAMAGE_REPORTS ||--o{ REPAIRS : ""
+  BOOKINGS ||--o{ BOOKING_INCIDENTS : ""
+
+  BOOKINGS {
+    uuid id PK
+    text kind "TABLE | FULL_FLOOR_EVENT"
+    uuid table_id FK "jika TABLE"
+    uuid floor_id FK
+    text customer_name
+    text customer_phone
+    text channel "WA_OWNER | INSTAGRAM | WALK_IN | TELEPON | LAINNYA"
+    timestamptz start_at
+    timestamptz end_at
+    int prep_buffer_minutes "30 (CONFIRMED)"
+    int guest_estimate "opsional"
+    bigint estimated_bill
+    text status "DRAFT | CONFIRMED | COMPLETED | CANCELLED"
+    text prep_status "BELUM | SEDANG | SIAP | TERLAMBAT"
+  }
+  BOOKING_LOCKS {
+    uuid id PK
+    uuid booking_id FK
+    text resource_key "table:<id>"
+    tstzrange during "start - buffer s.d. end"
+  }
+  BOOKING_DEPOSITS {
+    uuid id PK
+    uuid booking_id FK
+    text txn_no
+    bigint amount
+    text method "TRANSFER_OWNER | QRIS | CASH"
+    text status "UNVERIFIED | VERIFIED"
+    uuid proof_file_id FK
+    uuid verified_by FK
+    uuid recorded_by FK
+  }
+  DEPOSIT_APPLICATIONS {
+    uuid id PK
+    uuid deposit_id FK
+    uuid payment_id FK "PAYMENTS method DEPOSIT_APPLIED"
+    bigint amount
+  }
+  DEPOSIT_FORFEITURES {
+    uuid id PK
+    uuid deposit_id FK
+    bigint amount "jadi Pendapatan Pembatalan Booking"
+    text reason
+    uuid decided_by FK "Owner"
+  }
+  BOOKING_RESCHEDULES {
+    uuid id PK
+    uuid booking_id FK
+    timestamptz from_start
+    timestamptz to_start
+    text reason
+    uuid changed_by FK
+  }
+  KARAOKE_SESSIONS {
+    uuid id PK
+    uuid session_id FK
+    uuid booking_id FK
+    timestamptz started_at
+    int free_minutes "60 (CONFIRMED)"
+    bigint min_order_snapshot "200000 (CONFIRMED)"
+    bool min_order_met
+    uuid override_approved_by FK
+    text status "RUNNING | ENDED"
+  }
+  KARAOKE_EXTENSIONS {
+    uuid id PK
+    uuid karaoke_session_id FK
+    int minutes
+    bigint rate_per_hour_snapshot "TBD 3"
+    bigint amount
+    uuid recorded_by FK
+  }
+  ASSETS {
+    uuid id PK
+    text name "TV Lt2, Speaker JBL, Mic 1..4"
+    text kind "FIXED | PORTABLE"
+    text normal_location
+    text status "AVAILABLE | IN_USE | DAMAGED | OUT_OF_SERVICE"
+  }
+  ASSET_ASSIGNMENTS {
+    uuid id PK
+    uuid asset_id FK
+    uuid booking_id FK
+    tstzrange during
+  }
+  DAMAGE_REPORTS {
+    uuid id PK
+    uuid asset_id FK
+    uuid booking_id FK
+    text description
+    uuid media_file_id FK
+    uuid reported_by FK
+  }
+  REPAIRS {
+    uuid id PK
+    uuid damage_report_id FK
+    text action
+    text spare_parts
+    bigint cost
+    text status "OUT_OF_SERVICE | IN_REPAIR | DONE"
+  }
+  BOOKING_INCIDENTS {
+    uuid id PK
+    uuid booking_id FK
+    uuid asset_id FK
+    text problem
+    text solution
+    text compensation
+    uuid owner_approval_by FK
+  }
+```
+
+**Pencegah bentrok di database** (dicek oleh PostgreSQL, bukan hanya oleh aplikasi):
+```sql
+-- butuh extension btree_gist
+ALTER TABLE booking_locks ADD CONSTRAINT no_overlap
+  EXCLUDE USING gist (resource_key WITH =, during WITH &&);
+```
+- Booking meja → satu baris `table:<id>`.
+- `FULL_FLOOR_EVENT` → satu baris per meja di lantai 2. Booking meja lantai 2 yang bentrok otomatis ditolak (acceptance test §16).
+- Baris lock hanya dibuat saat status menjadi **Confirmed** (D5: slot tidak dikunci sebelum Confirmed).
+- Speaker portable memakai constraint yang sama di `ASSET_ASSIGNMENTS`.
+
+## 5. Inventaris dan pembelian
+
+```mermaid
+erDiagram
+  STOCK_ITEMS ||--o{ STOCK_ITEM_UNITS : "konversi"
+  STOCK_ITEMS ||--o{ STOCK_MOVEMENTS : "buku stok"
+  MENU_ITEMS ||--o{ RECIPES : ""
+  RECIPES ||--o{ RECIPE_VERSIONS : ""
+  RECIPE_VERSIONS ||--o{ RECIPE_LINES : ""
+  STOCK_ITEMS ||--o{ RECIPE_LINES : ""
+  STOCK_ITEMS ||--o{ WASTE_REPORTS : ""
+  STOCK_ITEMS ||--o{ SHOPPING_LIST_ITEMS : ""
+  PURCHASE_REQUESTS ||--o{ PURCHASE_REQUEST_LINES : ""
+  PURCHASE_REQUESTS ||--o{ GOODS_RECEIPTS : ""
+  GOODS_RECEIPTS ||--o{ GOODS_RECEIPT_LINES : ""
+  STOCK_OPNAMES ||--o{ STOCK_OPNAME_LINES : ""
+
+  STOCK_ITEMS {
+    uuid id PK
+    text name
+    text category
+    text base_unit "g | ml | pcs | botol | ..."
+    text status "NEEDS_OWNER_SETUP | ACTIVE | INACTIVE"
+    numeric min_stock "satuan dasar"
+    bool temporarily_unavailable
+    bigint avg_unit_cost "privat; metode TBD 7"
+    uuid approved_by FK
+  }
+  STOCK_ITEM_UNITS {
+    uuid id PK
+    uuid stock_item_id FK
+    text unit_name "bungkus, kg, pack 20"
+    numeric factor_to_base "1 bungkus = 200 g"
+    bool variable_weight "berat aktual diisi saat terima"
+  }
+  STOCK_MOVEMENTS {
+    uuid id PK
+    uuid stock_item_id FK
+    numeric qty_delta "+ masuk / - keluar, satuan dasar"
+    text kind "RECEIPT | SALE | WASTE | INTERNAL_USE | ADJUSTMENT | OPNAME | REVERSAL"
+    text ref_type
+    uuid ref_id
+    bigint unit_cost "privat"
+    text reason
+  }
+  RECIPES {
+    uuid id PK
+    uuid menu_item_id FK
+  }
+  RECIPE_VERSIONS {
+    uuid id PK
+    uuid recipe_id FK
+    int version_no
+    text status "DRAFT | APPROVED | RETIRED"
+    uuid approved_by FK "Owner"
+  }
+  RECIPE_LINES {
+    uuid id PK
+    uuid recipe_version_id FK
+    uuid stock_item_id FK
+    numeric qty_base
+  }
+  WASTE_REPORTS {
+    uuid id PK
+    uuid stock_item_id FK
+    numeric qty_base
+    text category "KEDALUWARSA | RUSAK | TUMPAH | GAGAL_PRODUKSI | MAKAN_KARYAWAN | SAMPEL_PROMO | PEMAKAIAN_INTERNAL | LAINNYA"
+    text classification "LOSS | INTERNAL_USE"
+    text note
+    uuid photo_file_id FK
+    text status "PENDING_APPROVAL | APPROVED | REJECTED"
+    uuid decided_by FK
+  }
+  SHOPPING_LIST_ITEMS {
+    uuid id PK
+    uuid stock_item_id FK
+    numeric qty_suggested
+    text source "AUTO_MIN_STOCK | MANUAL"
+    text status "OPEN | REQUESTED | DONE"
+  }
+  PURCHASE_REQUESTS {
+    uuid id PK
+    uuid requested_by FK
+    text status "PENDING | APPROVED | REJECTED | PURCHASED | RECEIVED"
+    uuid decided_by FK
+  }
+  PURCHASE_REQUEST_LINES {
+    uuid id PK
+    uuid purchase_request_id FK
+    uuid stock_item_id FK
+    numeric qty
+    text unit_name
+  }
+  GOODS_RECEIPTS {
+    uuid id PK
+    uuid purchase_request_id FK "nullable"
+    text supplier_name "opsional"
+    uuid receipt_photo_file_id FK
+    uuid received_by FK
+    timestamptz received_at
+    text paid_from "CASH_DRAWER | OWNER | BANK | REIMBURSEMENT"
+  }
+  GOODS_RECEIPT_LINES {
+    uuid id PK
+    uuid goods_receipt_id FK
+    uuid stock_item_id FK
+    numeric qty
+    text unit_name
+    numeric qty_base
+    bigint amount_entered "Opsi A: diisi karyawan, write-only"
+    bigint amount_final "Opsi B: diisi/divalidasi Owner"
+    uuid amount_validated_by FK
+  }
+  STOCK_OPNAMES {
+    uuid id PK
+    text status "DRAFT | SUBMITTED | APPROVED"
+    uuid approved_by FK "TBD 9"
+  }
+  STOCK_OPNAME_LINES {
+    uuid id PK
+    uuid stock_opname_id FK
+    uuid stock_item_id FK
+    numeric system_qty
+    numeric counted_qty
+    text reason
+  }
+```
+
+Catatan:
+- Mutasi stok idempoten: `UNIQUE (ref_type, ref_id, stock_item_id, kind)` → approve waste dua kali tetap menghasilkan **satu** mutasi (acceptance test §16).
+- Pengurangan stok penjualan memakai `recipe_version_id` yang tersimpan di `ORDER_ITEMS`, bukan resep terbaru.
+- Opsi A dan B pembelian (TBD 8) sama-sama didukung oleh `amount_entered` dan `amount_final`.
+- Kolom biaya (`unit_cost`, `avg_unit_cost`, `amount_*`) tidak pernah dikirim ke pengguna tanpa izin `inventory.cost.view`.
+
+## 6. Kas dan keuangan
+
+```mermaid
+erDiagram
+  CASH_DAYS ||--o{ CASH_MOVEMENTS : "buku kas laci"
+  CASH_DAYS ||--o| CASH_CLOSINGS : ""
+  PETTY_CASH ||--o{ CASH_MOVEMENTS : ""
+  REIMBURSEMENTS ||--o{ REIMBURSEMENT_CHANGES : "perubahan nominal"
+  ACCOUNTS ||--o{ JOURNAL_LINES : ""
+  JOURNAL_ENTRIES ||--o{ JOURNAL_LINES : ""
+
+  CASH_DAYS {
+    uuid id PK
+    date business_date UK
+    bigint opening_balance
+    uuid opened_by FK
+    text status "OPEN | CLOSED"
+  }
+  CASH_MOVEMENTS {
+    uuid id PK
+    uuid cash_day_id FK
+    text kind "SALE_CASH | DP_CASH | PETTY_OUT | PETTY_RETURN | EXPENSE | PURCHASE | REFUND | OWNER_WITHDRAWAL | DEPOSIT | PAYROLL | REIMBURSEMENT | ADJUSTMENT"
+    bigint amount "+ masuk / - keluar"
+    text ref_type
+    uuid ref_id
+    uuid recorded_by FK
+    uuid taken_by_employee_id FK
+  }
+  CASH_CLOSINGS {
+    uuid id PK
+    uuid cash_day_id FK
+    bigint expected_amount
+    bigint counted_amount
+    bigint difference
+    text difference_reason "wajib jika selisih"
+    uuid closed_by FK
+    uuid reviewed_by FK "Owner"
+  }
+  PETTY_CASH {
+    uuid id PK
+    uuid taken_by_employee_id FK
+    uuid recorded_by FK
+    bigint amount_taken
+    bigint amount_spent
+    bigint amount_returned
+    text category
+    text reason
+    uuid receipt_file_id FK
+    text status "OPEN | SETTLED"
+  }
+  REIMBURSEMENTS {
+    uuid id PK
+    uuid employee_id FK
+    text purpose
+    bigint amount_requested
+    bigint amount_approved
+    text status "PENDING | APPROVED_UNPAID | PAID | REJECTED"
+    bigint amount_paid
+    text paid_method
+    date paid_at
+    uuid goods_receipt_id FK "jika pembelian inventaris"
+  }
+  REIMBURSEMENT_CHANGES {
+    uuid id PK
+    uuid reimbursement_id FK
+    bigint from_amount
+    bigint to_amount
+    text reason
+    uuid changed_by FK
+  }
+  ACCOUNTS {
+    text code PK
+    text name
+    text type "ASSET | LIABILITY | EQUITY | REVENUE | EXPENSE"
+  }
+  JOURNAL_ENTRIES {
+    uuid id PK
+    date entry_date
+    text source_type "payment, deposit, goods_receipt, waste, payroll, ..."
+    uuid source_id
+    text memo
+  }
+  JOURNAL_LINES {
+    uuid id PK
+    uuid journal_entry_id FK
+    text account_code FK
+    bigint debit
+    bigint credit
+  }
+```
+
+**Jurnal otomatis di belakang layar (PROPOSED).** Owner tidak perlu mengerti debit/kredit. Setiap kejadian bisnis otomatis membuat satu jurnal seimbang, sehingga klasifikasi §9.4 bisa diuji dengan pasti:
+
+| Kejadian | Debit | Kredit |
+|---|---|---|
+| Penjualan tunai | Kas Laci | Penjualan Makanan / Minuman, Utang PBJT (jika berlaku) |
+| DP booking diterima tunai | Kas Laci | **Uang Muka Pelanggan (liabilitas)** |
+| DP diterapkan ke tagihan | Uang Muka Pelanggan | Penjualan |
+| DP hangus | Uang Muka Pelanggan | **Pendapatan Pembatalan Booking** |
+| Barang inventaris diterima | **Persediaan** | Kas / Utang Owner / Utang Reimbursement |
+| Stok terpakai penjualan | HPP | Persediaan |
+| Waste disetujui | Beban Waste **atau** Konsumsi Internal | Persediaan |
+| Kasbon dicairkan | **Piutang Karyawan** | Kas |
+| Payroll dibayar | Beban Gaji | Kas/Bank, Piutang Karyawan (potongan kasbon) |
+| Penarikan Owner | **Prive Owner (ekuitas)** | Kas Laci |
+| Selisih kas closing | Selisih Kas (menunggu review Owner) | Kas Laci |
+
+Daftar akun final dan metode HPP (TBD 7) diputuskan di Fase 4, sebaiknya bersama akuntan.
+
+## 7. Karyawan, absensi, payroll, kasbon
+
+```mermaid
+erDiagram
+  EMPLOYEES ||--o{ WORK_SCHEDULES : ""
+  EMPLOYEES ||--o{ ATTENDANCES : ""
+  EMPLOYEES ||--o{ ABSENCES : ""
+  EMPLOYEES ||--o{ OVERTIME_ENTRIES : ""
+  EMPLOYEES ||--o{ BONUSES : ""
+  EMPLOYEES ||--o{ CASH_ADVANCES : "kasbon"
+  PAYROLL_RUNS ||--o{ PAYSLIPS : ""
+  EMPLOYEES ||--o{ PAYSLIPS : ""
+  PAYSLIPS ||--o{ PAYSLIP_LINES : ""
+  PAYSLIPS ||--o{ CASH_ADVANCE_REPAYMENTS : ""
+  CASH_ADVANCES ||--o{ CASH_ADVANCE_REPAYMENTS : ""
+
+  EMPLOYEES {
+    uuid id PK
+    text full_name
+    text position
+    text status "ACTIVE | INACTIVE"
+    date start_date
+    bigint base_salary "PRIVAT"
+  }
+  WORK_SCHEDULES {
+    uuid id PK
+    uuid employee_id FK
+    date effective_from
+    int weekday
+    time shift_start
+    time shift_end
+    bool is_day_off
+  }
+  ATTENDANCES {
+    uuid id PK
+    uuid employee_id FK
+    date work_date
+    timestamptz check_in_at
+    timestamptz check_out_at
+    jsonb check_in_location "GPS, TBD 14"
+    int late_minutes
+    text status "HADIR | TERLAMBAT | BELUM_ABSEN_PULANG"
+    uuid verified_by FK
+  }
+  ABSENCES {
+    uuid id PK
+    uuid employee_id FK
+    date absence_date
+    text kind "IZIN | SAKIT | CUTI | ALPA"
+    bool is_paid
+    text note
+    uuid decided_by FK
+  }
+  LATE_PENALTY_RULES {
+    uuid id PK
+    int from_minutes "TBD 10"
+    int to_minutes
+    bigint amount
+    date effective_from
+  }
+  OVERTIME_ENTRIES {
+    uuid id PK
+    uuid employee_id FK
+    date work_date
+    int minutes
+    jsonb rule_snapshot "TBD 11"
+    bigint amount
+    uuid recorded_by FK "Owner"
+  }
+  BONUSES {
+    uuid id PK
+    uuid employee_id FK
+    text period "2026-12"
+    bigint amount
+    text reason
+  }
+  CASH_ADVANCES {
+    uuid id PK
+    uuid employee_id FK
+    bigint amount
+    date disbursed_at
+    text method
+    uuid disbursed_by FK
+  }
+  CASH_ADVANCE_REPAYMENTS {
+    uuid id PK
+    uuid cash_advance_id FK
+    uuid payslip_id FK
+    bigint amount
+  }
+  PAYROLL_RUNS {
+    uuid id PK
+    text period UK
+    text status "DRAFT | APPROVED"
+    uuid approved_by FK
+    date payday "TBD 12"
+  }
+  PAYSLIPS {
+    uuid id PK
+    uuid payroll_run_id FK
+    uuid employee_id FK
+    bigint net_pay
+    text status "DRAFT | APPROVED_UNPAID | PAID"
+    bigint paid_amount "harus = net_pay (tanpa parsial)"
+    text paid_method "CASH | TRANSFER"
+    date paid_at
+    uuid proof_file_id FK
+  }
+  PAYSLIP_LINES {
+    uuid id PK
+    uuid payslip_id FK
+    text kind "BASE | OVERTIME | BONUS | LATE_DEDUCTION | ABSENCE_DEDUCTION | KASBON_DEDUCTION | OTHER_DEDUCTION"
+    bigint amount
+    text description
+  }
+```
+
+Constraint: `CHECK (status <> 'PAID' OR paid_amount = net_pay)` menjamin gaji dibayar penuh (F3).
+
+## 8. Pendukung
+
+| Tabel | Isi |
+|---|---|
+| `FILES` | Foto nota, bukti DP, foto kerusakan, slip PDF. Disimpan di disk VPS (ikut backup), diakses lewat URL bertanda tangan berumur pendek. |
+| `APP_SETTINGS` | Pengaturan bertipe + riwayat perubahan: minimum order karaoke (200000), durasi gratis (60), buffer (30), DP (50%), tarif ekstensi (TBD), aturan PBJT (TBD), zona waktu (TBD). |
+
+## 9. Privasi di tingkat data
+
+- Kolom gaji, slip, kasbon, dan biaya stok hanya dibaca lewat query yang memeriksa izin di server.
+- Endpoint Akun Saya selalu memfilter `employee_id = pengguna yang login`. Tidak ada parameter ID yang bisa diganti pengguna.
+- Respons API untuk layar bersama (POS, dashboard staf) tidak pernah berisi kolom privat, walaupun disembunyikan di tampilan.
