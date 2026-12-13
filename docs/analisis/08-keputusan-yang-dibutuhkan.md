@@ -174,12 +174,43 @@ Yang **sudah pasti** dari blueprint (§9): rumus kas ekspektasi §9.1; selisih c
 | P45 | Penggantian untuk belanja bahan | Ditautkan ke nota barang datang "dibayar dari: uang karyawan". Nominal **mengikuti nota** dan tidak dicatat sebagai biaya lagi. Yang bisa mengajukan: pencatat nota (atau Owner), nota 60 hari terakhir | — |
 | P46 | Kapan biaya penggantian diakui | Saat **disetujui** (menjadi utang ke karyawan), bukan saat dibayar | — |
 | P47 | Nota "dibayar dari: Uang Owner / Lainnya" | Dicatat sebagai **setoran modal Owner** | — |
-| P48 | Refund tunai | Belum ada fitur refund (K12: transaksi lunas tidak bisa diubah), jadi bagian refund di rumus §9.1 selalu 0 | Menunggu keputusan K12 |
+| P48 | Refund tunai | Tagihan yang sudah lunas tetap tidak bisa di-refund (K12). Sejak Fase 5, bagian refund di rumus §9.1 hanya berisi **pengembalian DP booking tunai** dari laci (P58) | Menunggu keputusan K12 |
 | P49 | Laporan keuangan | Laba rugi per rentang tanggal (bawaan: awal bulan s.d. hari ini). Penjualan makanan/minuman dipisah menurut stasiun dapur/bar. Saldo akun per tanggal akhir. Jurnal bisa diunduh CSV untuk akuntan | — |
 | P50 | Izin bawaan | Laporan keuangan: **Owner saja**. Lihat kas & closing: Supervisor dan Kasir/Ops. Catat kas kecil: Supervisor, Kasir/Ops, Stok/Gudang. Ajukan penggantian: semua. Wewenang review closing & setujui penggantian: Owner saja dulu | Hak Akses |
 
-Sudah disiapkan tetapi **belum dipakai** sampai fasenya: aturan jurnal DP booking (Fase 5), kasbon dan gaji (Fase 6). Aturannya sudah diuji otomatis (`packages/shared/test/finance.test.ts`).
+Sudah disiapkan tetapi **belum dipakai** sampai fasenya: aturan jurnal kasbon dan gaji (Fase 6). Aturan jurnal DP booking dipakai sejak Fase 5. Aturannya sudah diuji otomatis (`packages/shared/test/finance.test.ts`).
 
 ---
 
-Masih terbuka dari daftar sebelumnya: **K2** VPS & domain, pilihan akhir tempat backup (Google Drive atau S3, [runbook](../runbook.md) §7.1), **K6** model/lebar kertas/cara sambung printer EPPOS, server staging. K9 dan K13 sudah dijawab (G19, G20).
+## Keputusan sementara di Fase 5 (PROPOSED) — mohon dicek Owner
+
+Yang **sudah pasti** dari blueprint (§5, §6, §16) dan dipakai apa adanya: booking meja mengunci satu meja; acara/karaoke mengunci satu lantai penuh; buffer persiapan **30 menit**; acara/karaoke minimal **H-1**; DP standar **50%** dari estimasi tagihan; Confirmed hanya setelah DP diverifikasi dan slot belum dikunci sebelum Confirmed; screenshot bukti hanya pendukung; DP = uang muka pelanggan (bukan penjualan) dan dipakai sebagai pembayaran terdahulu, bukan diskon; karaoke gratis **1 jam** dengan minimum order **Rp200.000** per kelompok sebelum pajak; peringatan **10 menit** sebelum habis; tidak ada pemutusan otomatis; ekstensi dicatat (durasi + tarif) sebelum dimulai; aset awal (TV lantai 2, speaker JBL portable, 4 mikrofon); semua karyawan bisa melapor kerusakan disertai foto. Angka-angka itu tersimpan di **Pengaturan → Aturan booking & karaoke** dan bisa diubah Owner.
+
+Yang **belum ditentukan** saya isi dengan usulan aman di bawah. **Tarif ekstensi karaoke (TBD 3) tidak saya isi**: kolomnya kosong sampai Owner mengisinya, dan selama kosong staf tidak bisa mencatat ekstensi. **Ambang DP hangus/dikembalikan (TBD 4) juga tidak saya isi**: Owner memutuskan per kasus.
+
+| No | Hal | Usulan yang dipakai sekarang | Bisa diubah di |
+|---|---|---|---|
+| P51 | Kapan slot dikunci | Hanya saat **Confirmed**. Saat DP diverifikasi, booking Draft otomatis menjadi Confirmed bila slot masih bebas. Bila slot sudah diambil booking lain, DP tetap terverifikasi tetapi booking **tetap Draft** dengan peringatan; staf memindah jadwal lalu menekan "Confirm sekarang" | — |
+| P52 | Apa yang dikunci | Booking meja → meja itu. Satu lantai penuh (acara/karaoke) → lantai itu **dan setiap meja aktif** di lantai itu, jadi booking meja di lantai itu ditolak. Aset portable yang ikut dipesan (mis. speaker JBL) ikut dikunci. Jendela kunci = jam mulai − 30 menit s.d. jam selesai | Pengaturan (buffer) |
+| P53 | Booking acara/karaoke kurang dari H-1 | Ditolak, kecuali **Owner** mencentang pengecualian saat membuat booking | Pengaturan (H-n) |
+| P54 | DP tunai | Uang dianggap sudah masuk laci **saat dicatat**, jadi langsung tampil di buku kas laci sebagai "DP booking tunai" (bukan penjualan). Bila salah catat, pencatat (atau Owner) menekan "Salah catat" dengan alasan, dan uang laci seharusnya ikut turun | — |
+| P55 | DP transfer / QRIS | Masuk pembukuan **saat diverifikasi** (Owner mengecek mutasi rekening / aplikasi merchant). "Transfer ke Owner" dicatat masuk **rekening bank cafe** (akun 1104). Bila uangnya masuk rekening pribadi Owner, perlu dibedakan | — (perlu konfirmasi) |
+| P56 | Siapa memverifikasi DP | Owner dan pemegang **wewenang verifikasi DP** (bawaan: Owner saja). Izin "verifikasi DP tunai yang diterima sendiri" tersedia untuk kasir, tetapi **bawaan tidak diberikan** ke siapa pun | Hak Akses |
+| P57 | DP dipakai membayar | Di layar Kasir, tombol **"Pakai DP booking"** mencatat DP sebagai cara bayar "DP booking" (bukan diskon), maksimal sebesar sisa tagihan. Hanya DP terverifikasi. Butuh koneksi ke server; Tablet POS yang sedang offline belum bisa memakai DP | — |
+| P58 | Sisa DP | Sisa DP setelah tagihan lunas, booking dibatalkan, atau slot dilepas karena terlambat **diputuskan Owner**: dikembalikan (tunai dari laci atau transfer) atau hangus (masuk "Pendapatan pembatalan booking", terpisah dari penjualan). Booking muncul di "Perlu tindakan" sampai diputuskan | Menunggu TBD 4 |
+| P59 | Pembatalan | Staf hanya bisa membatalkan booking **Draft tanpa DP**. Booking yang sudah ada DP hanya dibatalkan Owner, dan Owner wajib memutuskan **seluruh** sisa DP saat itu. Alasan selalu wajib | — |
+| P60 | Pelanggan terlambat | Pemegang izin booking: **tetap ditunggu** atau **lepas slot** (alasan wajib). Bila dilepas, meja bisa dipakai tamu lain dan DP menunggu keputusan Owner | Hak Akses |
+| P61 | Meja yang sedang dipesan di layar Kasir | Meja dalam jendela kunci tampil **"Dipesan"** dan tidak bisa dibuka untuk tamu lain; yang bisa: tombol "Pelanggan datang" di halaman Booking. Penjagaan ini berlaku untuk layar yang **online**; pesanan dari Tablet POS offline tetap diterima saat sinkron (lihat R40) | — |
+| P62 | Minimum order karaoke | Dicek **saat aktivasi** dari nilai menu setelah diskon, sebelum pajak, tanpa biaya karaoke. Di bawah minimum hanya bisa dimulai oleh Owner atau pemegang wewenang (bawaan: Owner saja) dengan alasan | Hak Akses |
+| P63 | Biaya ekstensi karaoke | Tarif dari Pengaturan; hanya Owner yang bisa memakai tarif lain. Masuk tagihan sebagai baris "biaya" terpisah, **tidak kena pajak dan tidak ikut diskon**, dan dicatat sebagai "Pendapatan karaoke". Ekstensi tidak boleh bentrok dengan booking Confirmed berikutnya, tetapi **tidak memperpanjang kunci booking** itu sendiri | Pengaturan (tarif) |
+| P64 | Ekstensi salah catat | Bisa dibatalkan (alasan wajib) oleh pencatatnya selama belum mulai berjalan; yang sudah berjalan atau dicatat orang lain hanya oleh Owner. Hanya selama tagihan masih terbuka | — |
+| P65 | Karaoke berjalan | **Satu karaoke** berjalan dalam satu waktu (cafe punya satu TV karaoke di lantai 2). Bisa dimulai pada tagihan mana pun yang terbuka, **dengan atau tanpa booking** (walk-in). Selesai ditekan manual | — |
+| P66 | Status aset | Dihitung otomatis dari laporan kerusakan yang belum selesai dan pemakaian yang sedang berjalan. Laporan baru berstatus "Dilaporkan" dan aset **masih bisa dipakai** sampai Owner menandai "Tidak bisa dipakai". Speaker/mikrofon portable hanya bisa dipakai di satu tempat dalam satu waktu | — |
+| P67 | Bukti kerusakan | **Satu foto** per laporan, dianjurkan tetapi tidak wajib (supaya laporan tetap bisa dibuat saat kamera bermasalah). Video belum didukung karena ukurannya besar untuk VPS kecil | — |
+| P68 | Perbaikan & biaya | Hanya Owner yang mencatat tindakan, suku cadang, biaya, dan status perbaikan. Biaya perbaikan saat ini **hanya catatan riwayat**, belum masuk laporan keuangan; bila dibayar dari laci, catat lewat kas kecil (Fase 4) | — |
+| P69 | Kejadian saat booking (insiden) | Staf mencatat masalah, solusi, dan kompensasi. Bila ditandai perlu persetujuan, Owner menyetujui. Kompensasi **tidak otomatis** memotong tagihan; bila berupa potongan harga, kasir memberi diskon di tagihan seperti biasa | — |
+| P70 | Izin bawaan | Booking (buat, ubah, catat DP, pindah jadwal, persiapan, pelanggan datang) dan karaoke (mulai, ekstensi, selesai): **Supervisor dan Kasir/Ops**. Lapor kerusakan: **semua** akun. Wewenang verifikasi DP dan izin karaoke di bawah minimum: Owner saja dulu. Daftar aset & perbaikan, keputusan sisa DP, pengaturan: **Owner** | Hak Akses |
+
+---
+
+Masih terbuka dari daftar sebelumnya: **TBD 3** tarif ekstensi karaoke (kolom kosong di Pengaturan), **TBD 4** ambang DP hangus/dikembalikan, **K2** VPS & domain, pilihan akhir tempat backup (Google Drive atau S3, [runbook](../runbook.md) §7.1), **K6** model/lebar kertas/cara sambung printer EPPOS, server staging. K9 dan K13 sudah dijawab (G19, G20).

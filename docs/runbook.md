@@ -15,7 +15,7 @@ Panduan ini ditulis untuk Owner. Beberapa langkah memakai perintah di terminal s
 3. [Memasang di VPS pertama kali](#3-memasang-di-vps-pertama-kali)
 4. [Domain dan HTTPS](#4-domain-dan-https)
 5. [Membuat Owner pertama](#5-membuat-owner-pertama)
-6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android) (termasuk 6.6 Stok & pembelian, 6.7 Kas & keuangan)
+6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android) (termasuk 6.6 Stok & pembelian, 6.7 Kas & keuangan, 6.8 Booking, karaoke & aset)
 7. [Backup harian](#7-backup-harian) (termasuk 7.1 Memilih tempat penyimpanan backup)
 8. [Uji restore (aman, tidak menyentuh data asli)](#8-uji-restore-aman-tidak-menyentuh-data-asli)
 9. [Pemulihan penuh saat darurat](#9-pemulihan-penuh-saat-darurat)
@@ -377,6 +377,58 @@ Semua ada di menu **Kas & Keuangan**. Tab yang tampil tergantung izin; angka kec
 - Laporan keuangan adalah **laporan manajemen** untuk Owner, bukan laporan pajak. Daftar akun masih usulan; sebaiknya dicek akuntan.
 - Bila Laporan keuangan menampilkan peringatan merah **"Ada transaksi yang gagal dibukukan"**, jangan ubah apa pun di database. Ambil log aplikasi (`docker compose logs app --tail 200`) dan hubungi admin teknis.
 
+### 6.8 Booking, karaoke & aset (Fase 5): pemakaian harian
+
+Semua ada di menu **Booking & Karaoke** (tab **Jadwal booking**, **Perlu tindakan**, **Karaoke**, **Aset & kerusakan**). Ringkasannya juga ada di **Beranda**.
+
+**Sekali saja (Owner), sebelum dipakai:**
+
+1. **Pengaturan → Aturan booking & karaoke**: cek angka dari blueprint (buffer 30 menit, acara/karaoke minimal H-1, DP 50%, minimum order karaoke Rp200.000, gratis 60 menit, peringatan 10 menit). **Isi tarif ekstensi karaoke per jam.** Selama tarif kosong, staf tidak bisa mencatat ekstensi.
+2. **Booking & Karaoke → Aset & kerusakan → Isi daftar aset awal** (TV karaoke, speaker JBL portable, Mikrofon 1–4). Bisa diubah/ditambah kemudian.
+3. **Hak Akses**: bila Supervisor perlu memverifikasi DP atau mengizinkan karaoke di bawah minimum order, berikan wewenangnya per orang. Bawaan: Owner saja.
+
+**Saat ada pesanan booking (Kasir/Supervisor):**
+
+1. **Jadwal booking → Booking baru**: pilih meja, atau **Satu lantai penuh** untuk acara/karaoke. Isi nama, nomor WA, tanggal, jam, perkiraan tagihan (aplikasi menyarankan DP 50%). Booking tersimpan sebagai **Draft**; meja **belum** dikunci.
+2. Pelanggan membayar DP → buka booking → **Catat DP**: transfer ke Owner / QRIS / tunai di cafe, nomor referensi, foto bukti. DP tunai langsung masuk hitungan uang laci.
+3. **Owner** mengecek mutasi rekening / aplikasi QRIS → **Perlu tindakan → Verifikasi**. Booking otomatis menjadi **Confirmed** dan meja/lantai terkunci (termasuk 30 menit persiapan). Bila slot sudah diambil booking lain, booking tetap Draft: pindah jadwal lalu **Confirm sekarang**.
+4. Salah catat DP → **Salah catat** + alasan (tidak dihapus, tetap ada di riwayat).
+
+**Hari H:**
+
+1. Atur status persiapan: **Belum → Sedang → Siap**. Yang belum siap saat jam mulai tampil **Terlambat**.
+2. Di layar Kasir, meja yang dipesan tampil **Dipesan** dan tidak bisa dibuka tamu lain.
+3. Pelanggan datang → **Pelanggan datang** → tagihan dibuka di meja itu dengan nama pemesan → pesan seperti biasa.
+4. Saat bayar → **Pakai DP booking** → sisa tagihan dibayar tunai/QRIS seperti biasa. Tagihan lunas → booking **Selesai**.
+5. Pelanggan belum datang setelah jam mulai → **Pelanggan terlambat**: tetap ditunggu, atau lepas slot (alasan wajib) agar meja bisa dipakai tamu lain.
+
+**Karaoke:**
+
+1. Pastikan pesanan kelompok sudah mencapai minimum order (dihitung sebelum pajak).
+2. **Karaoke → Mulai karaoke** → pilih tagihannya → **Mulai karaoke**. Di bawah minimum order hanya Owner/yang diberi wewenang yang bisa memulai, dengan alasan.
+3. Timer berjalan (gratis 60 menit). 10 menit sebelum habis muncul peringatan; lewat waktu, timer tetap berjalan dan berwarna merah (karaoke **tidak** diputus otomatis).
+4. Pelanggan ingin tambah waktu → **Catat ekstensi** (30/60/120 menit atau lainnya) **sebelum** waktu tambahan dimulai. Biaya langsung masuk tagihan (tanpa pajak dan diskon). Salah catat → batalkan dengan alasan sebelum ekstensi mulai (setelah itu hanya Owner).
+5. Selesai → **Akhiri karaoke**.
+
+**Aset & kerusakan:**
+
+- Speaker/mikrofon dibawa ke meja/lantai lain → **Pakai**; dikembalikan → **Kembalikan**. Satu aset hanya bisa dipakai di satu tempat dalam satu waktu.
+- Ada yang rusak → **Lapor rusak** + foto (semua akun bisa).
+- **Owner**: buka laporan → catat tindakan, suku cadang, biaya, dan status (**Tidak bisa dipakai** / **Sedang diperbaiki** / **Selesai diperbaiki** / **Tidak perlu tindakan**). Aset yang ditandai tidak bisa dipakai tidak bisa dipinjam.
+
+**Owner (harian):** buka **Perlu tindakan**:
+
+- **DP menunggu verifikasi** → cek mutasi → Verifikasi.
+- **Sisa DP perlu diputuskan** (tagihan lunas dengan sisa DP, booking dibatalkan, atau slot dilepas) → **Putuskan sisa DP**: dikembalikan (tunai dari laci / transfer) atau hangus. Belum ada aturan otomatis (TBD 4).
+- **Kompensasi menunggu persetujuan** → setujui dengan catatan. Bila kompensasinya potongan harga, kasir memberi diskon di tagihan seperti biasa.
+- Hanya Owner yang bisa membatalkan booking yang sudah ada DP-nya.
+
+**Yang perlu diketahui:**
+
+- Booking, DP, karaoke, aset, dan laporan kerusakan **tidak bisa dihapus**. Semua perubahan ada di riwayat booking dan di Catatan Aktivitas.
+- DP adalah **uang muka pelanggan**, bukan penjualan. Penjualan baru diakui saat tagihan lunas. DP hangus masuk "Pendapatan pembatalan booking"; biaya ekstensi masuk "Pendapatan karaoke".
+- Tablet POS yang sedang **offline** belum bisa memakai DP dan tidak memblokir meja yang dipesan. Saat internet mati, cek jadwal di halaman Booking dari HP yang masih online.
+
 ---
 
 ## 7. Backup harian
@@ -555,6 +607,8 @@ Yang dilakukan skrip ini:
 2. **Membuat backup "sebelum-update"** sebelum database diubah.
 3. Membangun versi baru.
 4. Menjalankan versi baru. Perubahan struktur database (migrasi) berjalan otomatis dan berversi; data lama tidak ditimpa.
+
+**Catatan update ke Fase 5 (migrasi `0011_booking` + `0012_booking_guards`):** migrasi ini memakai extension PostgreSQL `btree_gist` untuk mencegah booking bentrok. Dengan `compose.yaml` bawaan (image `postgres:16-alpine`, akun `pos`), extension dibuat otomatis. Bila memakai database lain dan migrasi gagal dengan pesan `permission denied to create extension "btree_gist"`, minta admin database menjalankan sekali `CREATE EXTENSION IF NOT EXISTS btree_gist;` di database `pos`, lalu jalankan ulang deploy. Backup "sebelum-update" sudah dibuat, jadi data aman.
 
 Pilih waktu sepi (misalnya setelah tutup). Pastikan juga Tablet POS offline sudah tersinkron sebelum update: di menu **Tablet POS** tidak ada "aksi belum terkirim" dan di **Sinkron Tablet** tidak ada yang perlu dicek.
 

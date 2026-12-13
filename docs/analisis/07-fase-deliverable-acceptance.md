@@ -137,14 +137,30 @@ Owner meminta melanjutkan dengan usulan aman lalu melaporkan yang kurang. Semua 
 
 ## Fase 5 — Booking, karaoke, aset
 
-Kalender booking, DP + verifikasi, booking meja vs lantai penuh, buffer 30 menit, persiapan, timer + ekstensi karaoke, aset, laporan kerusakan, perbaikan.
+Owner menjawab K2/K6/K9/K13 lalu meminta lanjut Fase 5. Angka dari blueprint (buffer 30 menit, H-1, DP 50%, minimum order Rp200.000, gratis 1 jam, peringatan 10 menit) dipakai apa adanya dan bisa diubah Owner di Pengaturan. Detail yang belum ditentukan tercatat sebagai PROPOSED **P51–P70** di [08](08-keputusan-yang-dibutuhkan.md). **Tarif ekstensi karaoke (TBD 3) dibiarkan kosong** sampai Owner mengisinya; **ambang DP hangus/dikembalikan (TBD 4)** diputuskan Owner per kasus.
 
-**Acceptance test (§16 Booking):**
-- [ ] Slot belum terkunci sebelum Confirmed.
-- [ ] Booking lantai penuh mencegah booking meja lantai 2 yang bentrok (dicegah oleh database).
-- [ ] Buffer 30 menit diperiksa.
-- [ ] DP diterapkan sebagai pembayaran terdahulu, bukan diskon.
-- [ ] Speaker portable tidak bisa dibooking ganda.
+| Deliverable | Keterangan |
+|---|---|
+| Jadwal booking | Daftar per tanggal (1 hari / 7 hari / 30 hari) dengan status Draft / Confirmed / Selesai / Dibatalkan, status persiapan (Belum / Sedang / Siap / Terlambat), dan status DP. Nomor booking `BK-YYMMDD-NN` |
+| Buat / ubah / pindah booking | Meja tertentu, atau satu lantai penuh untuk acara/karaoke (minimal H-1, Owner bisa memberi pengecualian). Saran DP 50% dari estimasi tagihan. Aset portable bisa ikut dipesan. Pindah jadwal mengecek bentrok lebih dulu |
+| DP & verifikasi | Catat DP (transfer ke Owner / QRIS / tunai di cafe) + foto bukti sebagai pendukung. Owner (atau yang diberi wewenang) memverifikasi → booking otomatis Confirmed dan slot dikunci. DP salah catat dibatalkan dengan alasan. Nomor DP `DP-YYMMDD-NN` |
+| Kunci slot | Meja / lantai + semua mejanya / aset portable, dari jam mulai − 30 menit s.d. jam selesai. Bentrok ditolak aplikasi **dan** PostgreSQL |
+| Hari H | Meja yang dipesan tampil "Dipesan" di layar Kasir dan tidak bisa dibuka tamu lain. "Pelanggan datang" membuka tagihan di meja booking dengan nama pemesan. Tombol "Pakai DP booking" di tagihan. Tagihan lunas → booking Selesai dan kunci dilepas. Pelanggan terlambat: tetap ditunggu atau lepas slot |
+| Sisa DP & pembatalan | Owner memutuskan sisa DP: dikembalikan (tunai dari laci / transfer) atau hangus. Staf hanya membatalkan Draft tanpa DP. Kejadian/kompensasi dicatat dan disetujui Owner |
+| Karaoke | Mulai karaoke pada tagihan yang terbuka (dari booking atau walk-in); minimum order dicek saat mulai (di bawah minimum: izin Owner + alasan). Timer gratis 1 jam, peringatan 10 menit sebelum habis, lewat waktu tetap berjalan (tidak diputus). Ekstensi 30/60/120 menit/lainnya dicatat sebelum mulai → biaya masuk tagihan (tanpa pajak/diskon). Selesai ditekan manual |
+| Aset & kerusakan | Daftar aset awal (TV karaoke, speaker JBL portable, 4 mikrofon) diisi Owner satu tombol. Pakai/kembalikan aset portable (satu tempat dalam satu waktu). Lapor kerusakan + foto oleh semua akun. Owner mencatat tindakan, suku cadang, biaya, status (tidak bisa dipakai / sedang diperbaiki / selesai) |
+| Keuangan | DP masuk "Uang muka pelanggan" (bukan penjualan). DP tunai masuk buku kas laci; pengembalian DP tunai mengurangi uang seharusnya di laci. DP hangus → "Pendapatan pembatalan booking". Ekstensi → "Pendapatan karaoke" (akun baru 4104), tampil di laba rugi |
+| Pengaman data | Booking, DP, karaoke, aset, dan laporan kerusakan tidak bisa dihapus. Status hanya maju; DP tidak bisa diubah nominalnya; DP terpakai + dikembalikan + hangus tidak bisa melebihi DP terverifikasi; ekstensi tidak bisa diubah setelah tagihan lunas (dicek database) |
+| Layar web | Menu **Booking & Karaoke** (tab Jadwal booking, Perlu tindakan, Karaoke, Aset & kerusakan; akun yang hanya bisa melapor melihat menu "Lapor kerusakan aset"), kartu "Aturan booking & karaoke" di Pengaturan (Owner), tugas booking di Beranda |
+
+**Acceptance test Fase 5 (§16 Booking):** semua lulus tes otomatis (status: dibangun, menunggu pemeriksaan Owner).
+- [x] Slot belum terkunci sebelum Confirmed. — `apps/api/test/booking.test.ts` ("Draft dibuat; slot belum dikunci", "database menolak bentrok, kunci untuk Draft, dan Confirmed tanpa DP")
+- [x] Booking lantai penuh mencegah booking meja lantai 2 yang bentrok (dicegah oleh database). — `booking.test.ts` ("DP tunai masuk buku kas laci…; lantai 2 dikunci seluruhnya", "booking meja di lantai yang dipesan penuh ditolak; lantai lain boleh", "database menolak bentrok…": INSERT langsung ke database ditolak constraint `booking_locks_no_overlap`)
+- [x] Buffer 30 menit diperiksa. — `booking.test.ts` ("buffer persiapan 30 menit ikut dikunci (§16)"); `packages/shared/test/booking.test.ts` ("booking yang mulai kurang dari 30 menit setelah booking lain selesai dianggap bentrok")
+- [x] DP diterapkan sebagai pembayaran terdahulu, bukan diskon. — `booking.test.ts` ("DP dipakai sebagai pembayaran (bukan diskon); lunas → booking Selesai & kunci dilepas", "jurnal: penjualan diakui saat lunas; DP mengurangi liabilitas"); `packages/shared/test/booking.test.ts` ("DP tunai = liabilitas, bukan penjualan; dipakai bayar tagihan sebagai pembayaran terdahulu"); browser `apps/web/e2e/fase5.spec.ts` (tagihan Rp22.000 dilunasi dengan DP)
+- [x] Speaker portable tidak bisa dibooking ganda. — `booking.test.ts` ("speaker portable dipakai di satu tempat dalam satu waktu", "aset portable ikut dipesan & dikunci bersama booking")
+
+**Tambahan yang ikut diuji:** kirim ulang tidak membuat booking ganda; hanya Owner/wewenang yang memverifikasi DP transfer; DP terverifikasi di slot yang sudah diambil tetap Draft; minimal H-1 dan pengecualian hanya Owner; meja yang dipesan tidak bisa dibuka tamu lain; staf hanya membatalkan Draft tanpa DP; Owner wajib memutuskan seluruh sisa DP; terlambat → slot dilepas; karaoke di bawah minimum hanya dengan izin + alasan; tarif ekstensi kosong → staf ditolak; biaya ekstensi tanpa pajak/diskon dan masuk pendapatan karaoke; ekstensi salah catat dibatalkan dan tagihan dihitung ulang; hanya Owner mengubah daftar aset dan melihat biaya perbaikan; uang seharusnya di laci ikut DP tunai masuk dan pengembalian DP tunai; semua jurnal seimbang; tampilan ponsel tanpa geser ke samping.
 
 ## Fase 6 — HR dan payroll
 

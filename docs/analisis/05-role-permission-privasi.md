@@ -45,16 +45,29 @@ Semua pemeriksaan dilakukan di server. Menyembunyikan tombol di layar hanyalah k
 | Selesaikan konflik sinkron | ✅ | 🔑 | — | — | — |
 
 ### Booking, karaoke, aset
+Bawaan yang **dibangun di Fase 5** (usulan P70). Semua bisa diubah Owner di menu **Hak Akses**.
+
 | Aksi | Owner | Supervisor | Kasir/Ops | Stok/Gudang | Karyawan |
 |---|---|---|---|---|---|
-| Buat/ubah booking Draft, catat DP | ✅ | ✅ | ✅ | — | — |
-| Verifikasi DP → Confirmed | ✅ | 🔑 | ⚙️ (tunai yang diterima sendiri) | — | — |
-| Pindah tanggal booking (slot tersedia) | ✅ | ✅ | ✅ | — | — |
-| Batalkan booking final / refund / DP hangus | ✅ | — | — | — | — |
-| Aktivasi karaoke, catat ekstensi | ✅ | ✅ | ✅ | — | — |
-| Aktivasi karaoke di bawah minimum order | ✅ | 🔑 | — | — | — |
-| Laporkan kerusakan aset | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Catat perbaikan & biaya | ✅ | — | — | — | — |
+| Lihat jadwal booking; buat/ubah/pindah booking; catat DP; status persiapan; pelanggan datang/terlambat | ✅ | ✅ | ✅ | ⚙️ | ⚙️ |
+| Batalkan DP yang salah dicatat (DP catatan sendiri) | ✅ | ✅ | ✅ | ⚙️ | ⚙️ |
+| Batalkan booking **Draft tanpa DP** | ✅ | ✅ | ✅ | ⚙️ | ⚙️ |
+| Verifikasi DP transfer/QRIS/tunai → Confirmed | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
+| Verifikasi DP **tunai yang diterima sendiri** | ✅ | ⚙️ | ⚙️ | ⚙️ | ⚙️ |
+| Pakai DP booking di tagihan | ✅ | ✅ | ✅ | — | — |
+| Batalkan booking yang sudah ada DP; putuskan sisa DP (kembalikan / hangus) | ✅ | — | — | — | — |
+| Izinkan booking acara/karaoke kurang dari H-1 | ✅ | — | — | — | — |
+| Mulai karaoke, catat ekstensi (tarif dari Pengaturan), selesai | ✅ | ✅ | ✅ | ⚙️ | ⚙️ |
+| Mulai karaoke di bawah minimum order (alasan wajib) | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
+| Pakai tarif ekstensi selain tarif Pengaturan; batalkan ekstensi yang sudah berjalan/dicatat orang lain | ✅ | — | — | — | — |
+| Catat kejadian/kompensasi booking | ✅ | ✅ | ✅ | ⚙️ | ⚙️ |
+| Setujui kompensasi | ✅ | — | — | — | — |
+| Pakai/kembalikan aset portable | ✅ | ✅ | ✅ | ⚙️ | ⚙️ |
+| Laporkan kerusakan aset + foto | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Tambah/ubah/nonaktifkan aset; catat perbaikan & biaya | ✅ | — | — | — | — |
+| Ubah aturan booking & karaoke (buffer, H-n, DP %, minimum order, gratis, peringatan, tarif ekstensi) | ✅ | — | — | — | — |
+
+Nama izin: `booking.manage` (booking harian), `booking.deposit.verify_own_cash` (bawaan tidak diberikan ke siapa pun), `karaoke.operate`, `asset.damage.report`. Wewenang approval (🔑, per orang): `booking.deposit.verify` dan `karaoke.min_order_override`; bawaan **hanya Owner** sampai Owner memberikannya. "Pakai DP booking" memakai izin terima pembayaran POS. Akun yang hanya punya izin lapor kerusakan melihat menu "Lapor kerusakan aset" saja. Biaya perbaikan hanya terlihat oleh Owner.
 
 ### Inventaris dan pembelian
 Bawaan yang **dibangun di Fase 3** (keputusan Owner G14 & G16). Semua bisa diubah Owner di menu **Hak Akses**.

@@ -338,7 +338,7 @@ export function journalForReimbursementPaid(r: { amount: number; method: Reimbur
   return finalizeLines(move('2102', r.method === 'BANK' ? '1104' : '3101', r.amount));
 }
 
-// --- Aturan untuk modul berikutnya (Fase 5 booking, Fase 6 payroll). Sudah diuji, dipakai nanti. ---
+// --- DP booking (dipakai sejak Fase 5) dan aturan Fase 6 payroll (sudah diuji, dipakai nanti). ---
 
 export type MoneySource = 'CASH_DRAWER' | 'QRIS' | 'BANK';
 const sourceAccount = (s: MoneySource): AccountCode => (s === 'CASH_DRAWER' ? '1101' : s === 'QRIS' ? '1105' : '1104');

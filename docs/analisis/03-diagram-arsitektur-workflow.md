@@ -169,8 +169,9 @@ stateDiagram-v2
   [*] --> Draft: permintaan masuk (WA/IG/telepon/walk-in)
   Draft --> Draft: catat DP (status DP: belum diverifikasi)
   Draft --> Confirmed: DP terverifikasi + slot bebas → slot dikunci
-  Draft --> Cancelled: tidak jadi
+  Draft --> Cancelled: tidak jadi (staf: hanya bila belum ada DP; ada DP → Owner)
   Confirmed --> Confirmed: pindah tanggal (kasir, jika slot bebas; DP tetap)
+  Confirmed --> Confirmed: terlambat → tetap ditunggu / slot dilepas (DP menunggu Owner)
   Confirmed --> Completed: pelanggan datang → sesi POS ditautkan → DP diterapkan → lunas
   Confirmed --> Cancelled: hanya Owner (refund atau DP hangus → pendapatan pembatalan)
   Completed --> [*]
@@ -200,6 +201,26 @@ flowchart TD
   O --> Q["Bayar: DP sebagai pembayaran terdahulu"]
   P --> Q
 ```
+
+### 5a. Alur uang DP (dibangun di Fase 5)
+
+```mermaid
+flowchart TD
+  A["Catat DP<br/>(transfer ke Owner / QRIS / tunai)"] --> B{"Tunai?"}
+  B -- "Ya" --> C["Masuk buku kas laci saat dicatat<br/>(uang sudah di laci)"]
+  B -- "Tidak" --> D["Menunggu verifikasi<br/>(belum dihitung uang masuk)"]
+  C --> E["Owner/wewenang memverifikasi"]
+  D --> E
+  E --> F["Uang muka pelanggan (liabilitas 2101)<br/>Booking Draft → Confirmed bila slot bebas"]
+  F --> G["Hari H: 'Pakai DP booking'<br/>= cara bayar DP, bukan diskon"]
+  G --> H{"Masih ada sisa DP<br/>(atau booking batal / slot dilepas)?"}
+  H -- "Tidak" --> I["Selesai"]
+  H -- "Ya" --> J{"Owner memutuskan"}
+  J -- "Dikembalikan" --> K["Tunai dari laci (mengurangi uang seharusnya)<br/>atau transfer dari rekening cafe"]
+  J -- "Hangus" --> L["Pendapatan pembatalan booking<br/>(terpisah dari penjualan)"]
+```
+
+Salah catat DP dibatalkan dengan alasan (tidak dihapus). Pembayaran "DP booking" yang dibatalkan mengembalikan DP menjadi sisa yang bisa dipakai lagi. Database menolak bila DP terpakai + dikembalikan + hangus melebihi DP terverifikasi.
 
 ## 6. Inventaris dan pembelian
 

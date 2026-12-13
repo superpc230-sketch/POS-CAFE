@@ -509,6 +509,34 @@ ALTER TABLE booking_locks ADD CONSTRAINT no_overlap
 - Baris lock hanya dibuat saat status menjadi **Confirmed** (D5: slot tidak dikunci sebelum Confirmed).
 - Speaker portable memakai constraint yang sama di `ASSET_ASSIGNMENTS`.
 
+### Yang benar-benar dibuat di Fase 5 (migrasi `0011_booking.sql` + `0012_booking_guards.sql`)
+
+Rancangan di atas diwujudkan dengan penyesuaian berikut (usulan P51–P70 di [08](08-keputusan-yang-dibutuhkan.md)):
+
+| Tabel | Isi | Catatan |
+|---|---|---|
+| `bookings` | Nomor `BK-YYMMDD-NN`, jenis `TABLE` / `FULL_FLOOR` (+ tanda karaoke), meja atau lantai, pemesan, kanal, jam mulai/selesai, buffer persiapan, estimasi tagihan, % DP, status, status persiapan, tagihan POS yang ditautkan, slot dilepas (terlambat), pembatalan | Status hanya DRAFT → CONFIRMED → COMPLETED, atau → CANCELLED (alasan wajib). Confirmed hanya bila ada DP terverifikasi (trigger). Satu tagihan POS hanya untuk satu booking. "Terlambat" tidak disimpan; dihitung saat ditampilkan |
+| `booking_locks` | Kunci slot: `resource_key` (`table:<id>`, `floor:<id>`, `asset:<id>`) + rentang waktu `during` (jam mulai − buffer s.d. jam selesai) + aktif/dilepas | `EXCLUDE USING gist (resource_key WITH =, during WITH &&) WHERE (active)` → tumpang tindih ditolak PostgreSQL. Hanya dibuat untuk booking Confirmed; hanya bisa dilepas. Lantai penuh = kunci lantai + setiap meja aktifnya; booking meja juga dicek terhadap kunci lantainya |
+| `booking_assets` | Aset portable yang ikut dipesan | Ikut dikunci sebagai `asset:<id>` |
+| `booking_deposits` | DP: nomor `DP-YYMMDD-NN`, nominal, cara (TRANSFER_OWNER / QRIS / CASH), referensi, foto bukti, dicatat/diverifikasi/dibatalkan oleh siapa | Nominal & cara tidak bisa diubah; status hanya UNVERIFIED → VERIFIED / VOID (alasan wajib) |
+| `booking_deposit_settlements` | Keputusan sisa DP oleh Owner: REFUND (tunai dari laci / transfer) atau FORFEIT, nominal, alasan | Append-only |
+| `payments` (kolom baru `booking_id`) | Cara bayar baru `DEPOSIT` ("DP booking") yang menunjuk ke booking | `DEPOSIT` wajib punya `booking_id` dan langsung terverifikasi. Trigger: DP terpakai + dikembalikan + hangus ≤ DP terverifikasi |
+| `booking_events` | Riwayat booking (dibuat, DP dicatat/diverifikasi, pindah jadwal, persiapan, datang, terlambat, dilepas, DP dipakai/dikembalikan, batal, dll.) | Append-only; menggantikan `BOOKING_RESCHEDULES` |
+| `booking_incidents` | Kejadian: masalah, solusi, kompensasi, aset terkait, perlu persetujuan Owner, disetujui oleh | Isi tetap; hanya persetujuan yang ditambahkan |
+| `karaoke_sessions` | Karaoke pada satu tagihan: mulai/selesai, gratis (menit), minimum order & nilai pesanan saat mulai, izin di bawah minimum + alasan | Satu karaoke RUNNING per outlet (indeks unik parsial). Aturan saat mulai tidak bisa diubah |
+| `karaoke_extensions` | Ekstensi ke-n: menit, tarif per jam, nominal, mulai/selesai, dibatalkan (alasan) | Hanya ditambah/dibatalkan selama tagihan terbuka; isi tidak bisa diubah. Total ekstensi aktif disimpan di `table_sessions.charge_total` (kolom baru) dan masuk total tagihan **tanpa pajak dan diskon** |
+| `assets` | Aset: nama, kategori (TV/Speaker/Mikrofon/Lainnya), FIXED/PORTABLE, lokasi normal, aktif | Status **tidak disimpan**; dihitung dari kerusakan terbuka + pemakaian berjalan |
+| `asset_usages` | Pemakaian aset portable (mulai, selesai, siapa, booking) | Satu pemakaian terbuka per aset (indeks unik parsial); hanya bisa diakhiri sekali. Pengganti `ASSET_ASSIGNMENTS` untuk pemakaian langsung |
+| `damage_reports` | Laporan kerusakan: aset, booking, cerita, foto, pelapor, status | Isi laporan tetap; status mengikuti catatan perbaikan |
+| `asset_repairs` | Catatan tindak lanjut Owner: status (OUT_OF_SERVICE / IN_REPAIR / DONE / NO_ACTION), tindakan, suku cadang, biaya | Append-only. Biaya hanya dikirim ke Owner |
+| `cash_movements` (jenis baru) | `BOOKING_DP` (+), `BOOKING_DP_VOID` (−), `BOOKING_REFUND` (−) | Ikut rumus kas laci §9.1 |
+| `files.purpose` | Tambahan `BOOKING_PROOF` dan `DAMAGE_PHOTO` | — |
+| `accounts` | Tambahan **4104 Pendapatan karaoke (ekstensi)** | DP memakai akun 2101 Uang muka pelanggan, DP hangus 4201 |
+
+Pengaturan booking & karaoke disimpan di `app_settings` (kunci per outlet), bawaan dari `BOOKING_DEFAULTS` di `packages/shared/src/booking.ts`. Semua tabel booking, DP, karaoke, aset, dan kerusakan **tidak bisa DELETE/TRUNCATE**. Tagihan lunas → trigger menandai booking Selesai dan melepas kuncinya; tagihan dibatalkan → tautan booking dilepas.
+
+Jurnal (dibukukan oleh `postJournals`): DP tunai saat dicatat, DP transfer/QRIS saat diverifikasi → Debit kas/bank/QRIS, Kredit 2101. DP dipakai → Debit 2101 (sebagai pembayaran). DP dikembalikan → Debit 2101, Kredit kas laci/bank. DP hangus → Debit 2101, Kredit 4201. Ekstensi karaoke diakui sebagai pendapatan 4104 saat tagihan lunas.
+
 ## 5. Inventaris dan pembelian
 
 ```mermaid

@@ -69,6 +69,19 @@ Skala: **Dampak** (Tinggi/Sedang/Rendah) × **Kemungkinan** (Tinggi/Sedang/Renda
 | R36 | **Uang tercatat keluar dua kali** karena tombol ditekan ulang saat koneksi putus | Sedang | Sedang | Setiap catatan kas kecil, pindah uang, dan pengajuan membawa kunci unik dari perangkat; kiriman ulang mengembalikan catatan yang sama. Diuji otomatis |
 | R37 | **Angka laporan bulan berjalan berubah** (nominal nota diisi belakangan, selisih di-review kemudian) | Rendah | Tinggi | Laporan menampilkan daftar hal yang belum selesai (nota tanpa nominal, uang belanja terbuka, selisih belum di-review, penggantian belum dibayar). Bila ada kejadian yang gagal dibukukan, laporan menampilkan peringatan merah |
 
+## G. Booking, karaoke, aset (dibangun di Fase 5)
+
+| # | Risiko | Dampak | Kemungkinan | Penanganan |
+|---|---|---|---|---|
+| R38 | **Booking ganda** (dua pelanggan di meja/lantai yang sama, termasuk waktu persiapan) | Tinggi | Sedang | Aplikasi mengecek bentrok dan menyebut booking yang bentrok. PostgreSQL tetap menolak kunci yang tumpang tindih (constraint `booking_locks_no_overlap`, butuh extension `btree_gist`), juga bila dua kasir menekan tombol bersamaan. Diuji otomatis termasuk INSERT langsung ke database |
+| R39 | **DP dianggap masuk padahal uangnya tidak ada** (screenshot palsu, transfer belum masuk) | Tinggi | Sedang | Screenshot hanya pendukung. Booking baru Confirmed setelah Owner (atau yang diberi wewenang) memverifikasi dari mutasi rekening/aplikasi merchant. DP yang belum diverifikasi tidak bisa dipakai membayar dan tidak dihitung sebagai uang masuk (kecuali DP tunai yang memang sudah ada di laci) |
+| R40 | **Tablet POS offline membuka meja yang sedang dipesan** | Sedang | Rendah | Tile meja menampilkan tanda booking dari data terakhir. Layar yang online menolak membuka meja yang dipesan. Pesanan dari tablet offline tetap diterima saat sinkron (supaya pesanan tamu tidak hilang); staf melihat jadwal di halaman Booking dan memindahkan tamu bila perlu |
+| R41 | **DP dipakai, dikembalikan, atau dihanguskan melebihi yang diterima** | Tinggi | Rendah | Trigger database menolak bila DP terpakai + dikembalikan + hangus > DP terverifikasi. Pembayaran "DP booking" yang dibatalkan mengembalikan DP menjadi sisa yang bisa dipakai lagi |
+| R42 | **Tarif ekstensi karaoke belum diisi** | Sedang | Tinggi | Selama kosong, staf **tidak bisa** mencatat ekstensi (aplikasi tidak menebak tarif). Owner perlu mengisi tarif di Pengaturan sebelum karaoke berbayar dipakai |
+| R43 | **Karaoke lewat waktu tanpa dicatat** (tidak ada pemutusan otomatis, sesuai blueprint) | Sedang | Sedang | Timer besar di layar Karaoke dengan peringatan 10 menit sebelum habis dan tanda "lewat waktu" merah. Karaoke yang berjalan tampil di Beranda. Ekstensi dicatat sebelum dimulai |
+| R44 | **Aset rusak tetap dipakai atau hilang tanpa jejak** | Rendah | Sedang | Semua akun bisa melapor dengan foto. Owner menandai "Tidak bisa dipakai" agar aset tidak bisa dipinjam. Pemakaian aset portable tercatat siapa dan kapan; satu aset hanya di satu tempat dalam satu waktu |
+| R45 | **Migrasi 0012 gagal karena extension `btree_gist` tidak tersedia** | Sedang | Rendah | Image `postgres:16-alpine` di `compose.yaml` sudah membawa `btree_gist`, dan akun database bawaan (`pos`) berhak membuatnya, jadi migrasi membuatnya otomatis (`CREATE EXTENSION IF NOT EXISTS`). Bila memakai database lain dengan akun yang bukan superuser, extension dibuat sekali oleh admin database. Langkah di [runbook](../runbook.md) §10 |
+
 ## Risiko teratas yang paling perlu diperhatikan Owner
 
 1. **R2/R3**: pilih tablet Android dan jangan pernah menghapus data browser di tablet POS.
@@ -76,3 +89,4 @@ Skala: **Dampak** (Tinggi/Sedang/Rendah) × **Kemungkinan** (Tinggi/Sedang/Renda
 3. **R20**: tentukan lokasi backup di luar VPS di Fase 0.
 4. **R24**: setujui fase demi fase, jangan semua sekaligus.
 5. **R32**: biasakan semua uang yang keluar dari laci dicatat di aplikasi pada saat itu juga.
+6. **R39/R42**: DP baru dianggap masuk setelah dicek di mutasi rekening; isi tarif ekstensi karaoke sebelum karaoke berbayar dipakai.

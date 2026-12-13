@@ -113,8 +113,8 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 |---|---|---|
 | 1 | ~~Nama cafe, logo~~ | **Selesai (G20):** The Five (Coffee & Resto), logo sudah dipasang. Font usulan Plus Jakarta Sans (belum ada keberatan). |
 | 2 | ~~Jumlah/lokasi meja~~ | **Selesai (G6):** diatur sendiri lewat aplikasi. |
-| 3 | Tarif ekstensi karaoke | Fase 5 |
-| 4 | Ambang DP hangus/refund | Fase 5 |
+| 3 | Tarif ekstensi karaoke | **Masih terbuka.** Fase 5 sudah dibangun dengan kolom tarif **kosong** di Pengaturan; selama kosong staf tidak bisa mencatat ekstensi. Owner mengisinya sendiri. |
+| 4 | Ambang DP hangus/refund | **Masih terbuka.** Sementara Owner memutuskan sisa DP per kasus (dikembalikan / hangus), lihat P58. |
 | 5 | ~~PBJT/PB1~~ | **Selesai (G3):** opsional, bawaan nonaktif, persen bisa diubah. Sisa TBD: apakah pajak dihitung sebelum/sesudah diskon (diputuskan saat pajak diaktifkan). |
 | 6 | Menu, harga, BOM, satuan | Menu & harga: **selesai (G7)**, diinput manual. BOM & satuan: diinput Owner di aplikasi (Fase 3). |
 | 7 | ~~Metode valuasi stok~~ | **Selesai (G13):** rata-rata bergerak (moving average). |
@@ -129,7 +129,7 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | 16 | Printer struk | Sebagian (G5, G21): lebar kertas jadi pengaturan; merek **EPPOS**. Model dan koneksi (Bluetooth/USB) masih perlu dicek, lalu struk diuji di printer asli. |
 | 17 | ~~Cara verifikasi QRIS~~ | **Selesai (G4):** manual oleh kasir. |
 | 18 | ~~Backup~~ | **Selesai (G2).** Tempat penyimpanan: Google Drive atau S3, dipilih saat VPS dibeli (G18). |
-| 19 | Batas approval Supervisor | Fase 3: **Owner saja (G16)** untuk waste, penyesuaian stok, opname, dan pembelian; Owner bisa memberi wewenang per orang tanpa batas nominal. Fase 4–5 menyusul. |
+| 19 | Batas approval Supervisor | Fase 3: **Owner saja (G16)** untuk waste, penyesuaian stok, opname, dan pembelian; Owner bisa memberi wewenang per orang tanpa batas nominal. Fase 4–5: wewenang review closing, setujui penggantian, verifikasi DP, dan izin karaoke di bawah minimum order juga **Owner saja** dulu (P50, P70). |
 | 20 | Takeaway/ojol | Takeaway: **selesai (G9)**. Ojol: belum dibahas. |
 
 TBD yang **tidak** ada di §14 tetapi ditemukan saat analisis:
