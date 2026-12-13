@@ -40,3 +40,19 @@ export async function loginHome(page: Page, user: { username: string; password: 
   await login(page, user.username, user.password);
   await expect(page.getByRole('heading', { name: `Halo, ${user.name}` })).toBeVisible();
 }
+
+/** Foto JPEG kecil yang benar-benar bisa dibuka browser (dibuat dari canvas). */
+export async function samplePhoto(page: Page): Promise<Buffer> {
+  const dataUrl = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 120;
+    c.height = 160;
+    const x = c.getContext('2d')!;
+    x.fillStyle = '#fdeb9e';
+    x.fillRect(0, 0, 120, 160);
+    x.fillStyle = '#222';
+    x.fillText('NOTA BELANJA', 10, 30);
+    return c.toDataURL('image/jpeg', 0.9);
+  });
+  return Buffer.from(dataUrl.split(',')[1]!, 'base64');
+}

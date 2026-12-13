@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { loginHome, OWNER, shot, STAFF, watchConsole } from './helpers';
+import { loginHome, OWNER, samplePhoto, shot, STAFF, watchConsole } from './helpers';
 
 /**
  * Alur Fase 3 (inventaris & pembelian) di browser, melanjutkan data fase0–fase2 (menu "Es Kopi Susu" Rp22.000).
@@ -11,22 +11,6 @@ test.describe.configure({ mode: 'serial' });
 
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Menu utama' });
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Stok & pembelian' });
-
-/** Foto JPEG kecil yang benar-benar bisa dibuka browser (dibuat dari canvas). */
-async function samplePhoto(page: Page): Promise<Buffer> {
-  const dataUrl = await page.evaluate(() => {
-    const c = document.createElement('canvas');
-    c.width = 120;
-    c.height = 160;
-    const x = c.getContext('2d')!;
-    x.fillStyle = '#fdeb9e';
-    x.fillRect(0, 0, 120, 160);
-    x.fillStyle = '#222';
-    x.fillText('NOTA BELANJA', 10, 30);
-    return c.toDataURL('image/jpeg', 0.9);
-  });
-  return Buffer.from(dataUrl.split(',')[1]!, 'base64');
-}
 
 async function newStockItem(page: Page, name: string, category: string, baseUnit: string) {
   await page.getByRole('button', { name: 'Barang baru' }).click();

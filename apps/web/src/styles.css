@@ -585,3 +585,11 @@ a.list-row:hover, button.list-row:hover { background: var(--color-background-sur
 .row-dirty td { background: var(--color-background-brand-subtle); }
 .recipe-total { margin: 0; }
 details.card > summary { cursor: pointer; font-weight: var(--font-weight-semibold); min-height: 32px; }
+
+/* ---------- Kas & Keuangan (Fase 4) ---------- */
+.sum-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.sum-row { padding: var(--space-1) 0; border-bottom: 1px dashed var(--color-border-subtle); }
+.sum-row small { font-weight: var(--font-weight-regular, 400); }
+.sum-total { font-weight: var(--font-weight-semibold); border-bottom: none; border-top: 1.5px solid var(--color-border-default); padding-top: var(--space-2); }
+.sum-row .indent { padding-left: var(--space-4); color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+.table tr.entry-start td { border-top: 1.5px solid var(--color-border-default); }

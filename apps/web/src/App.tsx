@@ -23,6 +23,11 @@ import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
 import { SyncPage } from './pages/SyncPage';
 import { TableSettingsPage } from './pages/TableSettingsPage';
+import { CashPage } from './pages/finance/CashPage';
+import { ClosingsPage } from './pages/finance/ClosingsPage';
+import { finPerms, type FinPerms } from './pages/finance/common';
+import { FinanceReportPage } from './pages/finance/FinanceReportPage';
+import { ReimbursementsPage } from './pages/finance/ReimbursementsPage';
 import { invPerms, type InvPerms } from './pages/stock/common';
 import { OpnameDetailPage, OpnamePage } from './pages/stock/OpnamePage';
 import { PurchasingPage } from './pages/stock/PurchasingPage';
@@ -52,6 +57,12 @@ function SyncResolverOnly({ children }: { children: ReactNode }) {
 function RequireInv({ allow, children }: { allow: (p: InvPerms) => boolean; children: ReactNode }) {
   const me = useMe();
   return allow(invPerms(me)) ? <>{children}</> : <NoAccess />;
+}
+
+/** Halaman Kas & Keuangan: syarat sama dengan pemeriksaan di server. */
+function RequireFin({ allow, children }: { allow: (p: FinPerms) => boolean; children: ReactNode }) {
+  const me = useMe();
+  return allow(finPerms(me)) ? <>{children}</> : <NoAccess />;
 }
 
 const KASIR = ['pos.order.manage', 'pos.queue.check', 'pos.payment.take'] as const;
@@ -137,6 +148,10 @@ function AppRoutes() {
         <Route path="/stok/resep" element={<OwnerOnly><RecipesPage /></OwnerOnly>} />
         <Route path="/stok/resep/:menuItemId" element={<OwnerOnly><RecipeEditorPage /></OwnerOnly>} />
         <Route path="/stok/:id" element={<RequireInv allow={(p) => p.stockList}><StockItemPage /></RequireInv>} />
+        <Route path="/kas" element={<RequireFin allow={(p) => p.cashPage}><CashPage /></RequireFin>} />
+        <Route path="/kas/closing" element={<RequireFin allow={(p) => p.closingsPage}><ClosingsPage /></RequireFin>} />
+        <Route path="/kas/penggantian" element={<RequireFin allow={(p) => p.reimbPage}><ReimbursementsPage /></RequireFin>} />
+        <Route path="/kas/laporan" element={<RequireFin allow={(p) => p.reportPage}><FinanceReportPage /></RequireFin>} />
         <Route path="/akun" element={<AccountPage />} />
         <Route path="/setup" element={<Navigate to="/" replace />} />
         <Route path="/masuk" element={<Navigate to="/" replace />} />

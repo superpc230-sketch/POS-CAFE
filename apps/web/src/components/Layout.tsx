@@ -6,6 +6,7 @@ import { initials, tzLabel } from '../lib/format';
 import { Icon, type IconName } from './icons';
 import { TabletSyncChip } from './TabletSync';
 import { firstInventoryPath, invPerms } from '../pages/stock/common';
+import { finPerms, firstFinancePath } from '../pages/finance/common';
 
 interface NavItem {
   to: string;
@@ -29,6 +30,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const posMode = location.pathname === '/kasir';
   const sharedDevice = !!quick?.device || !!tablet;
   const inv = invPerms(me);
+  const fin = finPerms(me);
   const nav: NavItem[] = offlineMode
     ? [{ to: '/kasir', label: 'Kasir', icon: 'table', show: true }]
     : [
@@ -37,6 +39,7 @@ export function Layout({ children }: { children: ReactNode }) {
     { to: '/riwayat', label: 'Riwayat Transaksi', icon: 'receipt', show: can(me, 'pos.history.view') },
     { to: '/laporan', label: 'Laporan Penjualan', icon: 'chart', show: can(me, 'pos.reports.view') },
     { to: firstInventoryPath(inv), label: 'Stok & Pembelian', icon: 'box', show: inv.any },
+    { to: firstFinancePath(fin), label: 'Kas & Keuangan', icon: 'wallet', show: fin.any },
     { to: '/pengaturan/menu', label: 'Menu', icon: 'cup', show: owner },
     { to: '/pengaturan/meja', label: 'Meja & Lantai', icon: 'table', show: owner },
     { to: '/perangkat', label: 'Tablet POS', icon: 'device', show: owner },
@@ -118,7 +121,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 key={n.to}
                 to={n.to}
                 end={n.to === '/' || n.to === '/pengaturan'}
-                className={({ isActive }) => `nav-item${isActive || (n.icon === 'box' && location.pathname.startsWith('/stok')) ? ' active' : ''}`}
+                className={({ isActive }) => `nav-item${isActive || (n.icon === 'box' && location.pathname.startsWith('/stok')) || (n.icon === 'wallet' && location.pathname.startsWith('/kas')) ? ' active' : ''}`}
               >
                 <Icon name={n.icon} />
                 {n.label}

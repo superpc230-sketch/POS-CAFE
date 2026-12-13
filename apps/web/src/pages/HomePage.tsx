@@ -1,13 +1,13 @@
 import { Link } from 'react-router';
-import type { InventorySummaryResponse, SyncIssueRow } from '@pos/shared';
+import type { FinanceHomeSummary, InventorySummaryResponse, SyncIssueRow } from '@pos/shared';
 import { api } from '../lib/api';
 import { can, canResolveSync, useAuth, useMe } from '../lib/auth';
 import { Icon, type IconName } from '../components/icons';
 import { Alert, Badge, PageHeader, useLoad } from '../components/ui';
 import { firstInventoryPath, invPerms } from './stock/common';
+import { finPerms, firstFinancePath, type FinPerms } from './finance/common';
 
 const COMING: { icon: IconName; title: string; desc: string; phase: number }[] = [
-  { icon: 'wallet', title: 'Kas & Keuangan', desc: 'Kas laci, kas kecil, closing harian, reimbursement, laporan.', phase: 4 },
   { icon: 'calendar', title: 'Booking & Karaoke', desc: 'Booking dengan DP, ruang karaoke, laporan kerusakan aset.', phase: 5 },
   { icon: 'clock', title: 'Karyawan & Gaji', desc: 'Absensi, jadwal, izin/cuti, slip gaji (data gaji bersifat privat).', phase: 6 },
 ];
@@ -25,12 +25,14 @@ export function HomePage() {
   const { quick } = useAuth();
   const owner = me.user.isOwner;
   const inv = invPerms(me);
+  const fin = finPerms(me);
   const pos = can(me, 'pos.order.manage') || can(me, 'pos.queue.check') || can(me, 'pos.payment.take');
   const all: Shortcut[] = [
     { to: '/kasir', icon: 'table', title: 'Kasir', desc: 'Meja, pesanan, antrean dapur/bar, pembayaran', show: pos },
     { to: '/riwayat', icon: 'receipt', title: 'Riwayat Transaksi', desc: 'Lihat tagihan & cetak ulang struk', show: can(me, 'pos.history.view') },
     { to: '/laporan', icon: 'chart', title: 'Laporan Penjualan', desc: 'Penjualan harian, menu terlaris, pembatalan', show: can(me, 'pos.reports.view') },
     { to: firstInventoryPath(inv), icon: 'box', title: 'Stok & Pembelian', desc: 'Stok, barang datang, waste, belanja, stock opname, resep', show: inv.any },
+    { to: firstFinancePath(fin), icon: 'wallet', title: 'Kas & Keuangan', desc: 'Kas laci, uang belanja, closing, penggantian uang, laporan', show: fin.any },
     { to: '/pengaturan/menu', icon: 'cup', title: 'Menu', desc: 'Kategori, menu, harga', show: owner },
     { to: '/pengaturan/meja', icon: 'table', title: 'Meja & Lantai', desc: 'Tambah dan atur meja', show: owner },
     { to: '/perangkat', icon: 'device', title: 'Tablet POS', desc: 'Tablet bersama, PIN, dan tablet untuk kasir saat internet mati', show: owner },
@@ -47,6 +49,8 @@ export function HomePage() {
   const openIssues = issues.data?.length ?? 0;
   const stock = useLoad(() => (inv.any ? api.get<InventorySummaryResponse>('/inventory/summary') : Promise.resolve(null)), [inv.any]);
   const tasks = stock.data ? inventoryTasks(stock.data, inv) : [];
+  const finance = useLoad(() => (fin.any ? api.get<FinanceHomeSummary>('/cash/summary') : Promise.resolve(null)), [fin.any]);
+  const finTasks = finance.data ? financeTasks(finance.data, fin) : [];
 
   return (
     <>
@@ -61,6 +65,17 @@ export function HomePage() {
           <Alert tone="warning" title="Perlu tindakan di Stok & Pembelian">
             <ul className="plain-list">
               {tasks.map((t) => (
+                <li key={t.to + t.text}>
+                  <Link to={t.to}>{t.text}</Link>
+                </li>
+              ))}
+            </ul>
+          </Alert>
+        )}
+        {finTasks.length > 0 && (
+          <Alert tone="warning" title="Perlu tindakan di Kas & Keuangan">
+            <ul className="plain-list">
+              {finTasks.map((t) => (
                 <li key={t.to + t.text}>
                   <Link to={t.to}>{t.text}</Link>
                 </li>
@@ -122,5 +137,17 @@ function inventoryTasks(s: InventorySummaryResponse, p: ReturnType<typeof invPer
   if (p.receive && s.approvedPurchase) out.push({ to: '/stok/belanja', text: `${s.approvedPurchase} pembelian sudah disetujui — catat saat barang datang` });
   if (p.stockList && s.lowStock) out.push({ to: '/stok', text: `${s.lowStock} barang stoknya menipis` });
   if (p.stockList && s.unavailable) out.push({ to: '/stok', text: `${s.unavailable} barang ditandai tidak tersedia` });
+  return out;
+}
+
+/** Hal kas & keuangan yang menunggu tindakan (angka dari server, sesuai izin). */
+function financeTasks(s: FinanceHomeSummary, p: FinPerms): { to: string; text: string }[] {
+  const out: { to: string; text: string }[] = [];
+  if (p.owner && !s.cashStarted) out.push({ to: '/kas', text: 'Buku kas belum dimulai — hitung uang laci lalu isi saldo awal' });
+  if (s.pendingClosingReviews) out.push({ to: '/kas/closing', text: `${s.pendingClosingReviews} selisih closing perlu di-review` });
+  if (s.pendingReimbursements) out.push({ to: '/kas/penggantian', text: `${s.pendingReimbursements} pengajuan penggantian uang menunggu persetujuan` });
+  if (s.unpaidReimbursements) out.push({ to: '/kas/penggantian', text: `${s.unpaidReimbursements} penggantian uang disetujui, belum dibayar` });
+  if (s.openPetty && p.cashPage) out.push({ to: '/kas', text: `${s.openPetty} uang belanja belum diselesaikan` });
+  if (s.myOpenReimbursements && !p.approve) out.push({ to: '/kas/penggantian', text: `${s.myOpenReimbursements} pengajuan penggantian Anda masih diproses` });
   return out;
 }
