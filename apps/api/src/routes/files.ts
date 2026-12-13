@@ -10,7 +10,7 @@ import { and, eq, or } from 'drizzle-orm';
 import { FILE_MAX_BYTES, fileUploadSchema, sniffImageMime, type FilePurpose, type FileUploadResponse } from '@pos/shared';
 import type { Deps } from '../app';
 import type { DbOrTx } from '../db/client';
-import { files, goodsReceipts, wasteReports } from '../db/schema';
+import { files, goodsReceipts, pettyCash, reimbursements, wasteReports } from '../db/schema';
 import { badRequest, forbidden, notFound } from '../lib/errors';
 import { newId } from '../lib/ids';
 import { parse } from '../lib/validate';
@@ -28,18 +28,30 @@ export async function checkAttachablePhoto(db: DbOrTx, req: FastifyRequest, file
   if (f.uploadedBy !== req.auth!.userId && !req.auth!.isOwner) throw forbidden('Foto ini diunggah orang lain.');
   const [usedR] = await db.select({ id: goodsReceipts.id }).from(goodsReceipts).where(eq(goodsReceipts.photoFileId, fileId)).limit(1);
   const [usedW] = await db.select({ id: wasteReports.id }).from(wasteReports).where(eq(wasteReports.photoFileId, fileId)).limit(1);
-  if (usedR || usedW) throw badRequest('PHOTO_USED', 'Foto ini sudah dipakai di catatan lain. Ambil foto lagi.', { photoFileId: 'Sudah dipakai.' });
+  const [usedP] = await db.select({ id: pettyCash.id }).from(pettyCash).where(eq(pettyCash.receiptFileId, fileId)).limit(1);
+  const [usedB] = await db
+    .select({ id: reimbursements.id })
+    .from(reimbursements)
+    .where(or(eq(reimbursements.proofFileId, fileId), eq(reimbursements.paidProofFileId, fileId)))
+    .limit(1);
+  if (usedR || usedW || usedP || usedB) throw badRequest('PHOTO_USED', 'Foto ini sudah dipakai di catatan lain. Ambil foto lagi.', { photoFileId: 'Sudah dipakai.' });
 }
 
 export const fileRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
   app.post(
     '/files',
-    { bodyLimit: 3 * 1024 * 1024, config: { anyPermission: ['inventory.receive', 'inventory.waste.report'] } },
+    {
+      bodyLimit: 3 * 1024 * 1024,
+      config: { anyPermission: ['inventory.receive', 'inventory.waste.report', 'cash.petty.record', 'reimbursement.request'] },
+    },
     async (req, reply): Promise<FileUploadResponse> => {
       const input = parse(fileUploadSchema, req.body);
       const a = req.auth!;
       if (input.purpose === 'RECEIPT_PHOTO' && !a.isOwner && !a.permissions.has('inventory.receive')) throw forbidden();
       if (input.purpose === 'WASTE_PHOTO' && !a.isOwner && !a.permissions.has('inventory.waste.report')) throw forbidden();
+      if (input.purpose === 'FINANCE_PROOF' && !a.isOwner && !a.permissions.has('cash.petty.record') && !a.permissions.has('reimbursement.request')) {
+        throw forbidden();
+      }
       const bytes = Buffer.from(input.dataBase64, 'base64');
       if (bytes.length === 0 || bytes.length > FILE_MAX_BYTES) throw badRequest('FILE_TOO_LARGE', 'Foto terlalu besar (maksimal 2 MB).');
       const sniffed = sniffImageMime(bytes);
@@ -89,6 +101,22 @@ export const fileRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
           .where(and(eq(wasteReports.photoFileId, f.id), or(eq(wasteReports.reportedBy, a.userId))))
           .limit(1);
         allowed = !!w;
+      }
+    }
+    if (!allowed && f.purpose === 'FINANCE_PROOF') {
+      // Nota kas kecil: pemegang buku kas. Bukti reimbursement: pengaju sendiri & penyetuju.
+      allowed = hasScope(req, 'reimbursement.approve') || a.permissions.has('finance.reports.view');
+      if (!allowed && (a.permissions.has('cash.view') || a.permissions.has('cash.petty.record'))) {
+        const [p] = await db.select({ id: pettyCash.id }).from(pettyCash).where(eq(pettyCash.receiptFileId, f.id)).limit(1);
+        allowed = !!p;
+      }
+      if (!allowed) {
+        const [r] = await db
+          .select({ id: reimbursements.id })
+          .from(reimbursements)
+          .where(and(eq(reimbursements.requestedBy, a.userId), or(eq(reimbursements.proofFileId, f.id), eq(reimbursements.paidProofFileId, f.id))))
+          .limit(1);
+        allowed = !!r;
       }
     }
     if (!allowed) throw forbidden('Anda tidak punya izin melihat foto ini.');

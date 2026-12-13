@@ -8,3 +8,5 @@ export * from './pos-events';
 export * from './pos-local';
 export * from './inventory';
 export * from './inventory-types';
+export * from './finance';
+export * from './finance-types';

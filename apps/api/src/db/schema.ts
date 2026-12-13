@@ -4,6 +4,7 @@
  * - Fase 1 (POS: meja, menu, tagihan, pesanan, pembayaran, Quick Switch PIN): §2 di dokumen yang sama.
  * - Fase 2 (Tablet POS offline: kunci perangkat, event sinkron): §3 di dokumen yang sama.
  * - Fase 3 (inventaris, resep, waste, belanja, opname, foto): §5 di dokumen yang sama.
+ * - Fase 4 (kas laci, kas kecil, closing, reimbursement, jurnal otomatis): §6 di dokumen yang sama.
  *
  * Aturan:
  * - ID = UUIDv7 dibuat di aplikasi.
@@ -671,7 +672,7 @@ export const files = pgTable(
   {
     id: uuid('id').primaryKey(),
     outletId: uuid('outlet_id').notNull().references(() => outlets.id),
-    purpose: text('purpose', { enum: ['RECEIPT_PHOTO', 'WASTE_PHOTO'] }).notNull(),
+    purpose: text('purpose', { enum: ['RECEIPT_PHOTO', 'WASTE_PHOTO', 'FINANCE_PROOF'] }).notNull(),
     mime: text('mime').notNull(),
     size: integer('size').notNull(),
     sha256: text('sha256').notNull(),
@@ -681,7 +682,7 @@ export const files = pgTable(
   },
   (t) => [
     index('files_uploader_idx').on(t.uploadedBy, t.uploadedAt),
-    check('files_purpose_check', sql`${t.purpose} in ('RECEIPT_PHOTO','WASTE_PHOTO')`),
+    check('files_purpose_check', sql`${t.purpose} in ('RECEIPT_PHOTO','WASTE_PHOTO','FINANCE_PROOF')`),
     check('files_size_check', sql`${t.size} > 0 and ${t.size} <= 2097152`),
   ],
 );
@@ -1041,5 +1042,235 @@ export const stockOpnameLines = pgTable(
   (t) => [
     uniqueIndex('stock_opname_lines_item_uq').on(t.opnameId, t.stockItemId),
     check('stock_opname_lines_counted_check', sql`${t.countedQty} is null or ${t.countedQty} >= 0`),
+  ],
+);
+
+// =============================================================================================
+// Fase 4 — Kas & keuangan (Blueprint §9). Semua nominal kas = rupiah bulat; jurnal = 2 desimal
+// (karena nilai persediaan/HPP bisa berdesimal).
+// =============================================================================================
+
+/**
+ * Periode kas laci: dari closing sebelumnya sampai closing berikutnya (closing hanya akhir hari, §9.1).
+ * Saldo awal periode = hitungan fisik closing sebelumnya; periode pertama diisi Owner saat memulai buku kas.
+ */
+export const cashPeriods = pgTable(
+  'cash_periods',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    seq: integer('seq').notNull(),
+    openedAt: ts('opened_at').notNull(),
+    openedBy: uuid('opened_by').references(() => users.id),
+    openingBalance: money('opening_balance').notNull(),
+    /** Hanya periode pertama: penyesuaian Kas laci di jurnal agar sama dengan hitungan fisik (lawan: modal Owner). */
+    openingAdjustment: money('opening_adjustment'),
+    openingNote: text('opening_note'),
+    status: text('status', { enum: ['OPEN', 'CLOSED'] }).notNull().default('OPEN'),
+    closedAt: ts('closed_at'),
+    closedBy: uuid('closed_by').references(() => users.id),
+    /** Salinan saat closing (angka yang dilihat kasir). */
+    expectedAmount: money('expected_amount'),
+    cashSalesSnapshot: money('cash_sales_snapshot'),
+    countedAmount: money('counted_amount'),
+    difference: money('difference'),
+    differenceReason: text('difference_reason'),
+  },
+  (t) => [
+    uniqueIndex('cash_periods_seq_uq').on(t.outletId, t.seq),
+    uniqueIndex('cash_periods_one_open_uq').on(t.outletId).where(sql`${t.status} = 'OPEN'`),
+    check('cash_periods_status_check', sql`${t.status} in ('OPEN','CLOSED')`),
+    check('cash_periods_opening_check', sql`${t.openingBalance} >= 0`),
+    check(
+      'cash_periods_closed_check',
+      sql`${t.status} = 'OPEN' or (${t.closedAt} is not null and ${t.expectedAmount} is not null and ${t.cashSalesSnapshot} is not null and ${t.countedAmount} >= 0 and ${t.difference} = ${t.countedAmount} - ${t.expectedAmount})`,
+    ),
+    check('cash_periods_reason_check', sql`coalesce(${t.difference}, 0) = 0 or length(trim(coalesce(${t.differenceReason}, ''))) >= 3`),
+  ],
+);
+
+/** Buku kas laci selain penjualan tunai (penjualan tunai dibaca langsung dari tabel payments). Hanya bertambah. */
+export const cashMovements = pgTable(
+  'cash_movements',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    periodId: uuid('period_id').notNull().references(() => cashPeriods.id),
+    kind: text('kind', { enum: ['PETTY_OUT', 'PETTY_RETURN', 'REIMBURSEMENT_PAY', 'OWNER_WITHDRAWAL', 'CASH_ADD', 'CASH_OUT'] }).notNull(),
+    /** + masuk laci, − keluar laci. */
+    amount: money('amount').notNull(),
+    counterpart: text('counterpart'),
+    refType: text('ref_type'),
+    refId: uuid('ref_id'),
+    clientId: uuid('client_id'),
+    note: text('note'),
+    recordedBy: uuid('recorded_by').notNull().references(() => users.id),
+    at: ts('at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('cash_movements_period_idx').on(t.periodId, t.at),
+    uniqueIndex('cash_movements_ref_uq').on(t.refType, t.refId, t.kind).where(sql`${t.refId} is not null`),
+    uniqueIndex('cash_movements_client_uq').on(t.outletId, t.clientId).where(sql`${t.clientId} is not null`),
+    check('cash_movements_kind_check', sql`${t.kind} in ('PETTY_OUT','PETTY_RETURN','REIMBURSEMENT_PAY','OWNER_WITHDRAWAL','CASH_ADD','CASH_OUT')`),
+    check(
+      'cash_movements_sign_check',
+      sql`(${t.kind} in ('PETTY_OUT','REIMBURSEMENT_PAY','OWNER_WITHDRAWAL','CASH_OUT') and ${t.amount} < 0) or (${t.kind} = 'CASH_ADD' and ${t.amount} > 0) or (${t.kind} = 'PETTY_RETURN' and ${t.amount} <> 0)`,
+    ),
+    check('cash_movements_counterpart_check', sql`${t.kind} not in ('CASH_ADD','CASH_OUT') or ${t.counterpart} in ('SAFE','BANK','OWNER')`),
+  ],
+);
+
+/** Kas kecil / uang belanja (§9.2): siapa mengambil, berapa, untuk apa, berapa dibelanjakan dan kembali. */
+export const pettyCash = pgTable(
+  'petty_cash',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    clientId: uuid('client_id').notNull(),
+    takenBy: uuid('taken_by').notNull().references(() => users.id),
+    recordedBy: uuid('recorded_by').notNull().references(() => users.id),
+    takenAt: ts('taken_at').notNull().defaultNow(),
+    amountTaken: money('amount_taken').notNull(),
+    purpose: text('purpose', { enum: ['OPERASIONAL', 'INVENTARIS'] }).notNull(),
+    category: text('category'),
+    reason: text('reason').notNull(),
+    receiptFileId: uuid('receipt_file_id').references(() => files.id),
+    status: text('status', { enum: ['OPEN', 'SETTLED'] }).notNull().default('OPEN'),
+    amountSpent: money('amount_spent'),
+    amountReturned: money('amount_returned'),
+    settledBy: uuid('settled_by').references(() => users.id),
+    settledAt: ts('settled_at'),
+    settleNote: text('settle_note'),
+  },
+  (t) => [
+    uniqueIndex('petty_cash_client_uq').on(t.outletId, t.clientId),
+    index('petty_cash_status_idx').on(t.outletId, t.status, t.takenAt),
+    check('petty_cash_purpose_check', sql`${t.purpose} in ('OPERASIONAL','INVENTARIS')`),
+    check('petty_cash_status_check', sql`${t.status} in ('OPEN','SETTLED')`),
+    check('petty_cash_taken_check', sql`${t.amountTaken} > 0`),
+    check('petty_cash_category_check', sql`${t.purpose} <> 'OPERASIONAL' or ${t.category} is not null`),
+    check(
+      'petty_cash_settled_check',
+      sql`${t.status} = 'OPEN' or (${t.amountSpent} >= 0 and ${t.amountReturned} = ${t.amountTaken} - ${t.amountSpent} and ${t.settledAt} is not null)`,
+    ),
+  ],
+);
+
+/** Review Owner atas selisih closing (§9.1). Bisa lebih dari satu bila ada transaksi masuk setelah review. */
+export const cashClosingReviews = pgTable(
+  'cash_closing_reviews',
+  {
+    id: uuid('id').primaryKey(),
+    periodId: uuid('period_id').notNull().references(() => cashPeriods.id),
+    /** Selisih yang diakui (hitungan fisik − kas ekspektasi terkini, dikurangi review sebelumnya). */
+    amount: money('amount').notNull(),
+    note: text('note').notNull(),
+    reviewedBy: uuid('reviewed_by').notNull().references(() => users.id),
+    reviewedAt: ts('reviewed_at').notNull().defaultNow(),
+  },
+  (t) => [index('cash_closing_reviews_period_idx').on(t.periodId)],
+);
+
+/** Reimbursement (§9.3). */
+export const reimbursements = pgTable(
+  'reimbursements',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    clientId: uuid('client_id').notNull(),
+    requestedBy: uuid('requested_by').notNull().references(() => users.id),
+    requestedAt: ts('requested_at').notNull().defaultNow(),
+    purpose: text('purpose').notNull(),
+    category: text('category'),
+    /** Nominal awal pengajuan; tidak pernah berubah. */
+    amountRequested: money('amount_requested').notNull(),
+    amountApproved: money('amount_approved'),
+    proofFileId: uuid('proof_file_id').references(() => files.id),
+    /** Bila untuk nota barang datang: nilainya sudah masuk persediaan, jadi tidak dibebankan lagi. */
+    goodsReceiptId: uuid('goods_receipt_id').references(() => goodsReceipts.id),
+    status: text('status', { enum: ['PENDING', 'APPROVED_UNPAID', 'PAID', 'REJECTED', 'CANCELLED'] }).notNull().default('PENDING'),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: ts('decided_at'),
+    decisionNote: text('decision_note'),
+    paidMethod: text('paid_method'),
+    paidOn: date('paid_on'),
+    paidBy: uuid('paid_by').references(() => users.id),
+    paidAt: ts('paid_at'),
+    paidProofFileId: uuid('paid_proof_file_id').references(() => files.id),
+    payNote: text('pay_note'),
+  },
+  (t) => [
+    uniqueIndex('reimbursements_client_uq').on(t.outletId, t.clientId),
+    index('reimbursements_status_idx').on(t.outletId, t.status, t.requestedAt),
+    index('reimbursements_requester_idx').on(t.requestedBy, t.requestedAt),
+    check('reimbursements_status_check', sql`${t.status} in ('PENDING','APPROVED_UNPAID','PAID','REJECTED','CANCELLED')`),
+    check('reimbursements_amount_check', sql`${t.amountRequested} > 0 and coalesce(${t.amountApproved}, 1) > 0`),
+    check('reimbursements_approved_check', sql`${t.status} not in ('APPROVED_UNPAID','PAID') or (${t.amountApproved} is not null and ${t.decidedAt} is not null)`),
+    check('reimbursements_paid_check', sql`${t.status} <> 'PAID' or (${t.paidMethod} in ('CASH_DRAWER','BANK','OWNER') and ${t.paidOn} is not null and ${t.paidAt} is not null)`),
+  ],
+);
+
+/** Perubahan nominal reimbursement oleh penyetuju: nominal awal tetap tersimpan, alasan wajib (§9.3). */
+export const reimbursementChanges = pgTable(
+  'reimbursement_changes',
+  {
+    id: uuid('id').primaryKey(),
+    reimbursementId: uuid('reimbursement_id').notNull().references(() => reimbursements.id),
+    fromAmount: money('from_amount').notNull(),
+    toAmount: money('to_amount').notNull(),
+    reason: text('reason').notNull(),
+    changedBy: uuid('changed_by').notNull().references(() => users.id),
+    changedAt: ts('changed_at').notNull().defaultNow(),
+  },
+  (t) => [index('reimbursement_changes_idx').on(t.reimbursementId)],
+);
+
+/** Daftar akun (diisi migrasi dari ACCOUNTS di paket shared). */
+export const accounts = pgTable(
+  'accounts',
+  {
+    code: text('code').primaryKey(),
+    name: text('name').notNull(),
+    type: text('type', { enum: ['ASSET', 'LIABILITY', 'EQUITY', 'REVENUE', 'EXPENSE'] }).notNull(),
+  },
+  (t) => [check('accounts_type_check', sql`${t.type} in ('ASSET','LIABILITY','EQUITY','REVENUE','EXPENSE')`)],
+);
+
+/** Jurnal otomatis: satu kejadian bisnis = satu jurnal seimbang. Hanya bertambah; kunci unik mencegah dobel. */
+export const journalEntries = pgTable(
+  'journal_entries',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    /** Tanggal lokal cafe dari waktu kejadian. */
+    entryDate: date('entry_date').notNull(),
+    occurredAt: ts('occurred_at').notNull(),
+    sourceType: text('source_type').notNull(),
+    sourceId: uuid('source_id').notNull(),
+    kind: text('kind').notNull(),
+    memo: text('memo').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('journal_entries_source_uq').on(t.sourceType, t.sourceId, t.kind),
+    index('journal_entries_date_idx').on(t.outletId, t.entryDate),
+  ],
+);
+
+export const journalLines = pgTable(
+  'journal_lines',
+  {
+    id: uuid('id').primaryKey(),
+    entryId: uuid('entry_id').notNull().references(() => journalEntries.id),
+    lineNo: integer('line_no').notNull(),
+    accountCode: text('account_code').notNull().references(() => accounts.code),
+    debit: stockValue('debit').notNull(),
+    credit: stockValue('credit').notNull(),
+    category: text('category'),
+  },
+  (t) => [
+    uniqueIndex('journal_lines_no_uq').on(t.entryId, t.lineNo),
+    index('journal_lines_account_idx').on(t.accountCode),
+    check('journal_lines_side_check', sql`${t.debit} >= 0 and ${t.credit} >= 0 and (${t.debit} = 0) <> (${t.credit} = 0)`),
   ],
 );

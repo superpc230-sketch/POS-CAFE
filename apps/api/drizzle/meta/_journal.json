@@ -64,6 +64,20 @@
       "when": 1797175478927,
       "tag": "0008_inventory_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797180585600,
+      "tag": "0009_finance",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797180586178,
+      "tag": "0010_finance_guards",
+      "breakpoints": true
     }
   ]
 }

@@ -31,6 +31,9 @@ import { inventoryWasteRoutes } from './routes/inventory-waste';
 import { recipeRoutes } from './routes/recipes';
 import { purchasingRoutes } from './routes/purchasing';
 import { opnameRoutes } from './routes/opname';
+import { cashRoutes } from './routes/cash';
+import { reimbursementRoutes } from './routes/reimbursements';
+import { financeReportRoutes } from './routes/finance-reports';
 
 export type Access = 'public' | 'user' | 'owner';
 
@@ -168,6 +171,9 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
       await api.register(recipeRoutes, deps);
       await api.register(purchasingRoutes, deps);
       await api.register(opnameRoutes, deps);
+      await api.register(cashRoutes, deps);
+      await api.register(reimbursementRoutes, deps);
+      await api.register(financeReportRoutes, deps);
     },
     { prefix: '/api' },
   );
