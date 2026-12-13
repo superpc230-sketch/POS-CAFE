@@ -23,6 +23,14 @@ import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
 import { SyncPage } from './pages/SyncPage';
 import { TableSettingsPage } from './pages/TableSettingsPage';
+import { invPerms, type InvPerms } from './pages/stock/common';
+import { OpnameDetailPage, OpnamePage } from './pages/stock/OpnamePage';
+import { PurchasingPage } from './pages/stock/PurchasingPage';
+import { ReceiptsPage } from './pages/stock/ReceiptsPage';
+import { RecipeEditorPage, RecipesPage } from './pages/stock/RecipesPage';
+import { StockItemPage } from './pages/stock/StockItemPage';
+import { StockPage } from './pages/stock/StockPage';
+import { WastePage } from './pages/stock/WastePage';
 
 function OwnerOnly({ children }: { children: ReactNode }) {
   const me = useMe();
@@ -38,6 +46,12 @@ function RequirePermission({ permission, children }: { permission: string | read
 function SyncResolverOnly({ children }: { children: ReactNode }) {
   const me = useMe();
   return canResolveSync(me) ? <>{children}</> : <NoAccess />;
+}
+
+/** Halaman Stok & Pembelian: syarat sama dengan pemeriksaan di server. */
+function RequireInv({ allow, children }: { allow: (p: InvPerms) => boolean; children: ReactNode }) {
+  const me = useMe();
+  return allow(invPerms(me)) ? <>{children}</> : <NoAccess />;
 }
 
 const KASIR = ['pos.order.manage', 'pos.queue.check', 'pos.payment.take'] as const;
@@ -114,6 +128,15 @@ function AppRoutes() {
         <Route path="/kasir" element={<RequirePermission permission={KASIR}><PosPage /></RequirePermission>} />
         <Route path="/riwayat" element={<RequirePermission permission="pos.history.view"><HistoryPage /></RequirePermission>} />
         <Route path="/laporan" element={<RequirePermission permission="pos.reports.view"><ReportsPage /></RequirePermission>} />
+        <Route path="/stok" element={<RequireInv allow={(p) => p.stockList}><StockPage /></RequireInv>} />
+        <Route path="/stok/barang-datang" element={<RequireInv allow={(p) => p.receipts}><ReceiptsPage /></RequireInv>} />
+        <Route path="/stok/waste" element={<RequireInv allow={(p) => p.waste}><WastePage /></RequireInv>} />
+        <Route path="/stok/belanja" element={<RequireInv allow={(p) => p.purchasing}><PurchasingPage /></RequireInv>} />
+        <Route path="/stok/opname" element={<RequireInv allow={(p) => p.opname}><OpnamePage /></RequireInv>} />
+        <Route path="/stok/opname/:id" element={<RequireInv allow={(p) => p.opname}><OpnameDetailPage /></RequireInv>} />
+        <Route path="/stok/resep" element={<OwnerOnly><RecipesPage /></OwnerOnly>} />
+        <Route path="/stok/resep/:menuItemId" element={<OwnerOnly><RecipeEditorPage /></OwnerOnly>} />
+        <Route path="/stok/:id" element={<RequireInv allow={(p) => p.stockList}><StockItemPage /></RequireInv>} />
         <Route path="/akun" element={<AccountPage />} />
         <Route path="/setup" element={<Navigate to="/" replace />} />
         <Route path="/masuk" element={<Navigate to="/" replace />} />

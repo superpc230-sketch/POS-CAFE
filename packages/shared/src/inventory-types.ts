@@ -251,6 +251,8 @@ export interface PurchaseRequestRow {
   requestNo: string;
   status: PurchaseRequestStatus;
   note: string | null;
+  /** Untuk menentukan siapa yang boleh membatalkan (pengaju sendiri atau penyetuju). */
+  requestedById: string;
   requestedByName: string | null;
   requestedAt: string;
   decidedByName: string | null;

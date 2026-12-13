@@ -543,3 +543,45 @@ a.list-row:hover, button.list-row:hover { background: var(--color-background-sur
 .table td { padding: var(--space-2); border-bottom: 1px solid var(--color-border-subtle); vertical-align: top; }
 .table .num-col { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tile.inactive { background: var(--color-background-surface-sunken); border-style: dashed; color: var(--color-text-secondary); --c: var(--color-neutral-400); }
+
+/* ---------- Stok & pembelian (Fase 3) ---------- */
+.tabs a.tab { display: inline-flex; align-items: center; gap: var(--space-2); text-decoration: none; }
+.tab.active, .tab[aria-current="page"] { color: var(--color-text-primary); border-bottom-color: var(--color-brand-700); }
+.tab-count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--radius-full); background: var(--color-feedback-warning-background); color: var(--color-feedback-warning-text); border: 1px solid var(--color-feedback-warning-border); font-size: var(--font-size-xs); display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.card-subtitle { margin: 0; font-size: var(--font-size-sm); letter-spacing: .04em; text-transform: uppercase; color: var(--color-neutral-700); }
+.list-end { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.list-end.row { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.text-danger { color: var(--color-feedback-danger-text); }
+.text-warning { color: var(--color-feedback-warning-text); font-weight: var(--font-weight-semibold); }
+.nowrap { white-space: nowrap; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; }
+.kpi.kpi-danger { border-color: var(--color-feedback-danger-border); background: var(--color-feedback-danger-background); }
+.note-line { display: flex; gap: var(--space-2); align-items: flex-start; }
+.note-line .i { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+/* Baris isian berulang (barang datang, resep, satuan): kolom mengalir di layar sempit. */
+.line-row, .unit-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; padding: var(--space-3); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-background-surface-subtle); }
+.line-row > .field, .unit-row > .field { flex: 1 1 180px; }
+.line-row > .field:first-child { flex: 2 1 220px; }
+.unit-row > .checkbox { flex: 1 1 220px; }
+.line-row > .btn, .unit-row > .btn { flex: none; }
+.line-name { flex: 2 1 200px; align-self: center; }
+.row-check { width: 24px; height: 24px; flex: none; accent-color: var(--color-brand-700); }
+/* Foto nota/waste */
+.photo-picked { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+.photo-picked img { width: 120px; height: 120px; object-fit: cover; border-radius: var(--radius-md); border: 1px solid var(--color-border-default); }
+.photo-thumb { width: 64px; height: 64px; padding: 0; border: 1px solid var(--color-border-default); border-radius: var(--radius-md); overflow: hidden; background: var(--color-background-surface-sunken); cursor: zoom-in; flex: none; }
+.photo-thumb.large { width: 150px; height: 200px; }
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-full { display: block; max-width: 100%; max-height: 75dvh; margin: 0 auto; border-radius: var(--radius-md); }
+.receipt-head { display: flex; gap: var(--space-4); justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.table tfoot th { border-top: 2px solid var(--color-border-default); border-bottom: 0; font-size: var(--font-size-sm); text-transform: none; letter-spacing: 0; color: var(--color-text-primary); }
+.table td .money-input { min-width: 150px; }
+.table td .field { max-width: none; }
+/* Lembar hitung opname */
+.inline-qty { display: inline-flex; align-items: center; gap: var(--space-2); }
+.inline-qty .input { width: 110px; text-align: right; }
+.opname-table td { vertical-align: middle; }
+.opname-table td .input { min-height: 44px; }
+.row-dirty td { background: var(--color-background-brand-subtle); }
+.recipe-total { margin: 0; }
+details.card > summary { cursor: pointer; font-weight: var(--font-weight-semibold); min-height: 32px; }

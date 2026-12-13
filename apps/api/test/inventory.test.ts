@@ -14,7 +14,8 @@ let gudang: Agent; // role STOK
 let kasir: Agent; // role KASIR
 let karyawan: Agent; // role KARYAWAN
 let karyawanId: string;
-const ids: Record<string, string> = {};
+type IdKey = 'table1' | 'table2' | 'autoGula' | 'ayam' | 'ayamUtuh' | 'esteh' | 'gula' | 'orderItem' | 'pop' | 'receiptPhoto' | 'table' | 'teh';
+const ids = {} as Record<IdKey, string>;
 
 const item = async (a: Agent, id: string) => (await a.get<StockItemDetailResponse>(`/api/inventory/items/${id}`)).body.item;
 const qtyOf = async (id: string) => (await item(owner, id)).qtyOnHand;

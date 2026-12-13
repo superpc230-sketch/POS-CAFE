@@ -94,6 +94,7 @@ async function requestRows(db: DbOrTx, outletId: string, ids?: readonly string[]
     requestNo: r.requestNo,
     status: r.status,
     note: r.note,
+    requestedById: r.requestedBy,
     requestedByName,
     requestedAt: r.requestedAt.toISOString(),
     decidedByName,

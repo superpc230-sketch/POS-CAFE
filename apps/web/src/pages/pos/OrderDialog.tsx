@@ -4,7 +4,8 @@ import { ApiError, errorMessage } from '../../lib/api';
 import { usePosActions } from './actions';
 import { newClientId } from '../../lib/ids';
 import { Icon } from '../../components/icons';
-import { Alert, Button, ConfirmDialog, EmptyState, LoadState, Modal, Segmented, TextField } from '../../components/ui';
+import { Alert, Button, ConfirmDialog, EmptyState, LoadState, Modal, Segmented, TextField, useToast } from '../../components/ui';
+import { stockWarningText } from '../stock/common';
 import { rp, Stepper } from './common';
 
 export type OrderTarget =
@@ -38,6 +39,7 @@ export function OrderDialog({
   onClose: () => void;
   onSent: (d: SessionDetail) => void;
 }) {
+  const toast = useToast();
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cat, setCat] = useState<string>('ALL');
   const [q, setQ] = useState('');
@@ -96,6 +98,9 @@ export function OrderDialog({
         setSessionId(sid);
       }
       const d = await actions.sendBatch(sid!, { id: payload.id, items: payload.items });
+      // Peringatan stok tidak menghalangi pesanan; hanya memberi tahu kasir (Blueprint §7.3).
+      const warn = stockWarningText(d.stockWarnings);
+      if (warn) toast(warn, 'warning');
       onSent(d);
     } catch (err) {
       if (err instanceof ApiError && err.isNetwork) {
