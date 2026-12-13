@@ -1,0 +1,67 @@
+# Pemeriksaan otomatis setiap kali kode dikirim ke GitHub:
+# typecheck, tes API & aturan bersama, build, tes browser (Playwright), build image Docker, dan pemindai secret.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          # Database sementara khusus CI (dibuang setelah job selesai), bukan credential sungguhan.
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: pos_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d pos_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://ci:ci@127.0.0.1:5432/pos_test
+      E2E_DATABASE_URL: postgres://ci:ci@127.0.0.1:5432/pos_e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Buat database e2e
+        run: PGPASSWORD=ci psql -h 127.0.0.1 -U ci -d pos_test -c "create database pos_e2e"
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Pasang browser untuk tes Playwright
+        run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image aplikasi
+        run: docker build -t pos-cafe-app:ci .
+      - name: Build image backup
+        run: docker build -t pos-cafe-backup:ci infra/backup
+      - name: Validasi compose.yaml
+        run: cp .env.example .env && sed -i 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=x/; s/^RESTIC_REPOSITORY=$/RESTIC_REPOSITORY=x/; s/^RESTIC_PASSWORD=$/RESTIC_PASSWORD=x/' .env && docker compose config --quiet
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pindai secret di seluruh riwayat git (gitleaks)
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --redact --verbose

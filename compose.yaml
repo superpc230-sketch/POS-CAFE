@@ -1,0 +1,97 @@
+# Menjalankan seluruh sistem di VPS: Caddy (HTTPS) → app (API + web) → db (PostgreSQL),
+# ditambah layanan backup harian terenkripsi ke penyimpanan di luar VPS.
+# Panduan lengkap: docs/runbook.md. Semua nilai rahasia ada di file .env (tidak masuk git).
+
+name: ${COMPOSE_PROJECT_NAME:-pos}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pos
+      POSTGRES_USER: pos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Isi POSTGRES_PASSWORD di file .env}
+      TZ: ${TZ:-Asia/Jakarta}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pos -d pos"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+    # Database TIDAK dibuka ke internet (tidak ada "ports").
+
+  app:
+    build: .
+    image: pos-cafe-app:${APP_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://pos:${POSTGRES_PASSWORD}@db:5432/pos
+      # Kode untuk halaman setup Owner pertama. Kosong = dibuat acak dan dicetak di log saat start.
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      TRUST_PROXY: "true"
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    networks: [backend, frontend]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Isi DOMAIN di file .env}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [frontend]
+
+  backup:
+    build: ./infra/backup
+    image: pos-cafe-backup:${APP_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: pos
+      PGDATABASE: pos
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ:-Asia/Jakarta}
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:?Isi RESTIC_REPOSITORY di file .env}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?Isi RESTIC_PASSWORD di file .env}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+    volumes:
+      # Cache restic (mempercepat backup) dan repositori lokal opsional untuk uji coba.
+      - backup-cache:/root/.cache/restic
+      - ${LOCAL_BACKUP_DIR:-backup-local}:/backup-local
+    networks: [backend, egress]
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:
+  backup-cache:
+  backup-local:
+
+networks:
+  # backend: hanya antar-layanan, tanpa akses internet.
+  backend:
+    internal: true
+  frontend:
+  # egress: dipakai layanan backup untuk mengirim ke penyimpanan di luar VPS.
+  egress:

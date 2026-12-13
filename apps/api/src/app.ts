@@ -1,0 +1,156 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import cookie from '@fastify/cookie';
+import fastifyStatic from '@fastify/static';
+import type { AppConfig } from './config';
+import type { Db } from './db/client';
+import { AppError, forbidden, unauthorized } from './lib/errors';
+import { loadAuthContext, SESSION_COOKIE } from './auth/sessions';
+import { healthRoutes } from './routes/health';
+import { setupRoutes } from './routes/setup';
+import { authRoutes } from './routes/auth';
+import { sessionRoutes } from './routes/sessions';
+import { employeeRoutes } from './routes/employees';
+import { userRoutes } from './routes/users';
+import { roleRoutes } from './routes/roles';
+import { approvalRoutes } from './routes/approvals';
+import { auditRoutes } from './routes/audit';
+import { settingsRoutes } from './routes/settings';
+
+export type Access = 'public' | 'user' | 'owner';
+
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    /** Siapa yang boleh memanggil endpoint ini. Bawaan: 'user' (wajib login). */
+    access?: Access;
+    /** Izin yang wajib dimiliki (Owner selalu lolos). */
+    permission?: string;
+    /** Boleh dipanggil walau pengguna masih wajib ganti password. */
+    allowMustChange?: boolean;
+  }
+}
+
+export interface Deps {
+  db: Db;
+  config: AppConfig;
+  /** Kode setup yang berlaku (dari env atau dibuat acak saat start). */
+  setupToken: string;
+}
+
+const SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)',
+  'Content-Security-Policy':
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+};
+
+export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions['logger'] } = {}): Promise<FastifyInstance> {
+  const { config } = deps;
+  const app = Fastify({
+    logger: opts.logger ?? {
+      level: config.logLevel,
+      redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
+    },
+    trustProxy: config.trustProxy,
+    bodyLimit: 1024 * 1024,
+  });
+
+  // Hanya JSON yang diterima untuk body (mencegah form lintas situs).
+  app.removeContentTypeParser('text/plain');
+
+  await app.register(cookie);
+  app.decorateRequest('auth', null);
+
+  app.addHook('onSend', async (_req, reply, payload) => {
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) reply.header(k, v);
+    return payload;
+  });
+
+  app.addHook('preHandler', async (req) => {
+    if (!req.url.startsWith('/api/')) return;
+
+    // Perlindungan CSRF tambahan: permintaan yang mengubah data harus dari situs yang sama.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const origin = req.headers.origin;
+      if (origin) {
+        let originHost: string | null = null;
+        try {
+          originHost = new URL(origin).host;
+        } catch {
+          originHost = null;
+        }
+        if (originHost !== req.host) throw forbidden('Permintaan dari situs lain ditolak.');
+      }
+    }
+
+    const token = req.cookies[SESSION_COOKIE];
+    req.auth = token ? await loadAuthContext(deps.db, token) : null;
+
+    const cfg = req.routeOptions.config;
+    const access: Access = cfg.access ?? 'user';
+    if (access === 'public') return;
+    if (!req.auth) throw unauthorized();
+    if (req.auth.mustChangeCredential && !cfg.allowMustChange) {
+      throw new AppError(403, 'MUST_CHANGE_CREDENTIAL', 'Anda wajib mengganti password sementara terlebih dahulu.');
+    }
+    if (access === 'owner' && !req.auth.isOwner) throw forbidden('Hanya Owner yang dapat melakukan aksi ini.');
+    if (cfg.permission && !req.auth.isOwner && !req.auth.permissions.has(cfg.permission)) throw forbidden();
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof AppError) {
+      return reply.status(err.status).send({ error: { code: err.code, message: err.message, fields: err.fields } });
+    }
+    const e = err as { statusCode?: number; code?: string; message: string };
+    if (e.statusCode === 415) {
+      return reply.status(415).send({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Format data harus JSON.' } });
+    }
+    if (e.statusCode && e.statusCode >= 400 && e.statusCode < 500) {
+      return reply.status(e.statusCode).send({ error: { code: e.code ?? 'BAD_REQUEST', message: 'Permintaan tidak valid.' } });
+    }
+    req.log.error({ err }, 'kesalahan tak terduga');
+    return reply.status(500).send({ error: { code: 'INTERNAL', message: 'Terjadi kesalahan di server. Coba lagi.' } });
+  });
+
+  await app.register(
+    async (api) => {
+      await api.register(healthRoutes, deps);
+      await api.register(setupRoutes, deps);
+      await api.register(authRoutes, deps);
+      await api.register(sessionRoutes, deps);
+      await api.register(employeeRoutes, deps);
+      await api.register(userRoutes, deps);
+      await api.register(roleRoutes, deps);
+      await api.register(approvalRoutes, deps);
+      await api.register(auditRoutes, deps);
+      await api.register(settingsRoutes, deps);
+    },
+    { prefix: '/api' },
+  );
+
+  const webDist = config.webDist ? resolve(config.webDist) : null;
+  if (webDist && existsSync(resolve(webDist, 'index.html'))) {
+    await app.register(fastifyStatic, {
+      root: webDist,
+      wildcard: false,
+      setHeaders(res, path) {
+        if (path.includes('/assets/')) res.header('Cache-Control', 'public, max-age=31536000, immutable');
+        else res.header('Cache-Control', 'no-cache');
+      },
+    });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith('/api/') || req.method !== 'GET') {
+        return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Alamat tidak ditemukan.' } });
+      }
+      reply.header('Cache-Control', 'no-cache');
+      return reply.sendFile('index.html');
+    });
+  } else {
+    app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Alamat tidak ditemukan.' } }));
+  }
+
+  return app;
+}

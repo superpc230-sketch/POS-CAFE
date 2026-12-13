@@ -1,0 +1,16 @@
+# Caddy: HTTPS otomatis (sertifikat Let's Encrypt diperpanjang sendiri) lalu meneruskan ke aplikasi.
+# DOMAIN diambil dari file .env, contoh: pos.namacafe.com
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy app:3000
+	log {
+		output stdout
+		format console
+	}
+}
+
+# Alamat http:// otomatis dialihkan ke https:// oleh Caddy.

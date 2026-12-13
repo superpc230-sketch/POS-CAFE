@@ -1,5 +1,11 @@
 # 08 — Keputusan yang Dibutuhkan dari Owner
 
+> **Status 13 Des 2026:** Owner sudah menjawab K1–K12. Ringkasan jawaban ada di [01-ringkasan-sistem](01-ringkasan-sistem.md) §Jawaban Owner (G1–G12). Yang masih terbuka:
+> - K2: membeli VPS (data center Jakarta/Singapura) dan domain. Dibutuhkan sebelum aplikasi bisa dipakai dari internet.
+> - K6: cek merek/model dan koneksi printer (Bluetooth/USB) sebelum fitur cetak struk di Fase 1.
+> - K9: bentuk diskon (persen/nominal, per item/per tagihan). Aplikasi akan mendukung keduanya.
+> - K13: nama cafe dan logo.
+
 Sesuai blueprint §18 no. 8, hanya keputusan yang **menghalangi Fase 0 dan Fase 1** yang ditanyakan sekarang. TBD lain menunggu fasenya.
 
 ## Untuk memulai Fase 0 (fondasi)

@@ -1,0 +1,13 @@
+# Konfigurasi pemindai secret (gitleaks). Aturan bawaan tetap dipakai seluruhnya.
+[extend]
+useDefault = true
+
+# Pengecualian HANYA untuk folder tes: berisi password contoh yang dipakai pada
+# database tes sementara (dikosongkan setiap kali tes berjalan). Bukan credential sungguhan.
+[[allowlists]]
+description = "Password contoh di tes otomatis"
+paths = [
+  '''^apps/api/test/''',
+  '''^apps/web/e2e/''',
+  '''^packages/shared/test/''',
+]

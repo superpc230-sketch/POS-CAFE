@@ -1,0 +1,25 @@
+{
+  "name": "pos-cafe",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Cafe POS + Mini-ERP",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:api": "npm run dev -w @pos/api",
+    "dev:web": "npm run dev -w @pos/web",
+    "build": "npm run build -w @pos/web && npm run build -w @pos/api",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm run db:generate -w @pos/api",
+    "db:migrate": "npm run db:migrate -w @pos/api",
+    "tokens": "node design-system/build-css.mjs",
+    "e2e": "npm run e2e -w @pos/web"
+  }
+}

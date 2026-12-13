@@ -74,16 +74,32 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | F3 | Payroll: Draft → Approved → Paid; dibayar penuh per karyawan, tidak parsial. Slip PDF setelah approve. |
 | F4 | Kasbon hanya dilunasi lewat potongan payroll; boleh kasbon baru walau belum lunas, dengan peringatan. |
 
+### Jawaban Owner atas daftar keputusan (13 Des 2026)
+| # | Keputusan |
+|---|---|
+| G1 | Belum punya VPS dan domain. Fase 0 dibangun dan diuji tanpa VPS; pemasangan ke VPS menunggu Owner membeli VPS + domain. |
+| G2 | Backup harian, disimpan di luar VPS, kehilangan data maksimum 24 jam. Retensi 14 harian, 8 mingguan, 12 bulanan. |
+| G3 | Harga menu **belum termasuk** pajak. Cafe **belum kena pajak**: pajak (PBJT/PB1) harus bisa diaktifkan/nonaktifkan dan persentasenya diubah Owner kapan saja (termasuk 0%). Bawaan: **nonaktif**. |
+| G4 | QRIS diverifikasi **manual** oleh kasir (tanpa payment gateway berbayar). |
+| G5 | Tablet POS: **Android**. Lebar kertas printer belum diketahui → dibuat **pengaturan** (58 mm / 80 mm) yang bisa diubah kapan saja. |
+| G6 | Lantai dan meja **ditambah sendiri** oleh Owner lewat aplikasi. |
+| G7 | Menu dan harga **diinput manual** lewat aplikasi, seperti POS pada umumnya. |
+| G8 | **Kasir boleh memberi diskon/promo.** Bentuk diskon belum ditentukan. |
+| G9 | **Takeaway dibutuhkan sejak awal** (sesi tanpa meja). Ojol belum dibahas. |
+| G10 | Pembayaran tunai **tidak dibulatkan**. Zona waktu dipilih Owner saat setup (WIB/WITA/WIT). |
+| G11 | Transaksi yang sudah lunas **tidak bisa diubah** (kebijakan sementara sampai TBD 15 diputuskan). |
+| G12 | Stack teknologi: Owner bertanya soal latensi dan error; penjelasan di [02-usulan-stack](02-usulan-stack.md) §Latensi dan error. |
+
 ## Yang masih TBD (Blueprint §14)
 
 | # | Topik | Menghalangi fase |
 |---|---|---|
 | 1 | Nama cafe, logo, font (warna sudah CONFIRMED) | Fase 1 (header struk, judul aplikasi). Bisa diisi belakangan. |
-| 2 | Jumlah/lokasi meja, layout final | Fase 1 (data awal). Bisa diatur lewat menu Pengaturan. |
+| 2 | ~~Jumlah/lokasi meja~~ | **Selesai (G6):** diatur sendiri lewat aplikasi. |
 | 3 | Tarif ekstensi karaoke | Fase 5 |
 | 4 | Ambang DP hangus/refund | Fase 5 |
-| 5 | **PBJT/PB1 dan penerapannya** | **Fase 1** (perhitungan total) |
-| 6 | Menu, harga, BOM, satuan | Fase 1 (menu & harga), Fase 3 (BOM) |
+| 5 | ~~PBJT/PB1~~ | **Selesai (G3):** opsional, bawaan nonaktif, persen bisa diubah. Sisa TBD: apakah pajak dihitung sebelum/sesudah diskon (diputuskan saat pajak diaktifkan). |
+| 6 | Menu, harga, BOM, satuan | Menu & harga: **selesai (G7)**, diinput manual. BOM: Fase 3. |
 | 7 | Metode valuasi stok | Fase 3–4 |
 | 8 | Opsi input harga pembelian A/B | Fase 3 (data model mendukung keduanya) |
 | 9 | Metode stock opname | Fase 3 |
@@ -92,22 +108,22 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | 12 | Jadwal kerja, tanggal gajian | Fase 6 |
 | 13 | Akses Akun Saya dari perangkat pribadi | Fase 6 |
 | 14 | Validasi lokasi absensi, toleransi GPS | Fase 6 |
-| 15 | Kebijakan reopen/koreksi transaksi paid | Fase 1 (sementara: tidak bisa diubah sama sekali) |
-| 16 | **Printer struk** | **Fase 1** (cetak manual) |
-| 17 | **Penyedia QRIS dan cara verifikasi** | **Fase 1** |
-| 18 | **Backup, retensi, target pemulihan** | **Fase 0** |
+| 15 | Kebijakan reopen/koreksi transaksi paid | Sementara (G11): tidak bisa diubah sama sekali. |
+| 16 | Printer struk | Sebagian (G5): lebar kertas jadi pengaturan. Merek/koneksi printer masih perlu dicek sebelum fitur cetak Fase 1. |
+| 17 | ~~Cara verifikasi QRIS~~ | **Selesai (G4):** manual oleh kasir. |
+| 18 | ~~Backup~~ | **Selesai (G2).** |
 | 19 | Batas approval Supervisor | Fase 3–5 |
-| 20 | Takeaway/ojol | Fase 1 (memengaruhi struktur sesi tanpa meja) |
+| 20 | Takeaway/ojol | Takeaway: **selesai (G9)**. Ojol: belum dibahas. |
 
 TBD yang **tidak** ada di §14 tetapi ditemukan saat analisis:
 
 | # | Topik | Kenapa penting |
 |---|---|---|
-| T1 | Jenis tablet POS (Android/iPad) | iPad/Safari punya batasan penyimpanan offline dan printer Bluetooth. Lihat [06-risiko-teknis](06-risiko-teknis.md) R3. |
-| T2 | Diskon/promo: ada di Fase 1? Siapa yang boleh memberi? | Blueprint §4.4 menyebut diskon di tagihan, tapi aturannya belum ada. |
-| T3 | Penyedia VPS dan domain | Dibutuhkan untuk staging di Fase 0. |
-| T4 | Zona waktu cafe (WIB/WITA/WIT) | Laporan harian dan closing bergantung pada batas hari. Akan disimpan sebagai pengaturan, tidak di-hardcode. |
-| T5 | Pembulatan uang tunai (mis. ke Rp100/Rp500) | Memengaruhi kembalian dan rekonsiliasi kas. |
+| T1 | ~~Jenis tablet POS~~ | **Selesai (G5):** Android. |
+| T2 | Diskon/promo | Siapa: **kasir boleh (G8)**. Bentuk (persen/nominal, per item/per tagihan) belum ditentukan; aplikasi akan mendukung keduanya. |
+| T3 | Penyedia VPS dan domain | Owner belum punya (G1). Dibutuhkan sebelum aplikasi bisa dipakai dari internet. |
+| T4 | Zona waktu cafe | Dipilih Owner di halaman setup awal (G10). |
+| T5 | ~~Pembulatan uang tunai~~ | **Selesai (G10):** tidak dibulatkan. |
 
 ## Yang saya usulkan (PROPOSED)
 

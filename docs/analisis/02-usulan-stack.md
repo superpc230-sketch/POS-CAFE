@@ -25,6 +25,30 @@ Perkiraan kebutuhan: **2 vCPU, 4 GB RAM, 40–80 GB SSD** untuk production (app 
 
 Penyimpanan backup di luar VPS (object storage S3-compatible) dibutuhkan supaya data selamat jika VPS rusak. Penyedianya juga keputusan Owner.
 
+## Latensi dan error (pertanyaan Owner, 13 Des 2026)
+
+**Apakah akan terasa lambat (latensi)?**
+
+| Situasi | Yang terjadi |
+|---|---|
+| Kasir menekan tombol di tablet POS | Data **disimpan dulu di tablet**, baru dikirim ke server di belakang layar. Tombol terasa langsung merespons, tidak menunggu internet. |
+| Pengiriman tablet → server | Bergantung pada internet cafe dan lokasi VPS. Karena itu VPS sebaiknya berada di **data center Jakarta atau Singapura**, bukan Amerika/Eropa. |
+| Owner membuka dashboard dari HP | Sama seperti membuka situs web biasa. Angka mengikuti data terakhir yang sudah dikirim tablet; jika internet cafe putus, dashboard menampilkan waktu sinkron terakhir. |
+| Internet cafe lambat atau putus | POS tetap jalan (mode offline). Yang tertunda hanya pengiriman ke server. |
+
+Pilihan bahasa pemrograman (TypeScript, PostgreSQL) hampir tidak berpengaruh pada kecepatan yang dirasakan. Faktor terbesar adalah jarak ke VPS dan kualitas internet. Desain "simpan di tablet dulu" dipilih justru agar kasir tidak bergantung pada keduanya.
+
+**Apakah akan ada error?**
+
+Tidak ada aplikasi yang bebas bug. Yang bisa dijamin adalah error tidak merusak data dan cepat ketahuan:
+
+1. **Tes otomatis** untuk setiap aturan penting (setup Owner sekali, hak akses, perhitungan uang, transaksi ganda) dijalankan setiap kali kode berubah.
+2. **Staging**: setiap perubahan dicoba di salinan terpisah sebelum dipasang di aplikasi yang dipakai cafe.
+3. **Transaksi database atomik**: penyimpanan berhasil seluruhnya atau tidak sama sekali. Tidak ada pembayaran yang tersimpan setengah.
+4. **Outbox + coba ulang otomatis**: jika server sedang bermasalah, tablet menyimpan transaksi dan mengirim ulang nanti, tanpa transaksi ganda.
+5. **Catatan aktivitas (audit log) dan log error server**: jika ada masalah, bisa dilacak apa yang terjadi, kapan, dan oleh siapa.
+6. **Backup harian + uji restore**: jika terjadi kerusakan terburuk, data bisa dikembalikan.
+
 ## Kenapa bukan pilihan lain
 
 | Alternatif | Kenapa tidak dipilih |

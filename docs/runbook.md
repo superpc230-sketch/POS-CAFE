@@ -1,0 +1,452 @@
+# Runbook: Memasang dan Merawat Cafe POS
+
+Panduan langkah demi langkah untuk memasang aplikasi di server (VPS), membuat Owner pertama, mengatur backup, memulihkan data, dan memperbarui aplikasi.
+
+Panduan ini ditulis untuk Owner. Beberapa langkah memakai perintah di terminal server; salin perintahnya persis seperti tertulis. Jika ragu, minta bantuan teknisi dan tunjukkan dokumen ini.
+
+> **Status:** Fase 0 (fondasi). Bagian yang bertanda **(PROPOSED)** adalah usulan dan masih menunggu keputusan Owner.
+
+---
+
+## Daftar isi
+
+1. [Gambaran sistem](#1-gambaran-sistem)
+2. [Yang perlu disiapkan](#2-yang-perlu-disiapkan)
+3. [Memasang di VPS pertama kali](#3-memasang-di-vps-pertama-kali)
+4. [Domain dan HTTPS](#4-domain-dan-https)
+5. [Membuat Owner pertama](#5-membuat-owner-pertama)
+6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android)
+7. [Backup harian](#7-backup-harian)
+8. [Uji restore (aman, tidak menyentuh data asli)](#8-uji-restore-aman-tidak-menyentuh-data-asli)
+9. [Pemulihan penuh saat darurat](#9-pemulihan-penuh-saat-darurat)
+10. [Memperbarui aplikasi](#10-memperbarui-aplikasi)
+11. [Membatalkan update (rollback)](#11-membatalkan-update-rollback)
+12. [Server staging (uji coba sebelum produksi)](#12-server-staging-uji-coba-sebelum-produksi)
+13. [Pemulihan akun Owner (lupa password)](#13-pemulihan-akun-owner-lupa-password)
+14. [Pemeriksaan rutin](#14-pemeriksaan-rutin)
+15. [Larangan penting](#15-larangan-penting)
+
+---
+
+## 1. Gambaran sistem
+
+```
+Tablet/HP/Laptop ──HTTPS──▶ Caddy ──▶ Aplikasi (API + tampilan web) ──▶ Database PostgreSQL
+                                                                        │
+                                              Layanan backup (setiap hari) ──▶ Penyimpanan di luar VPS (terenkripsi)
+```
+
+Semua bagian berjalan di satu VPS dengan **Docker Compose**. Docker adalah alat yang menjalankan setiap bagian di "kotak" terpisah sehingga mudah dipasang ulang dan dipindah.
+
+| Bagian | Fungsi |
+|---|---|
+| **Caddy** | Pintu masuk. Mengurus HTTPS (gembok di browser) secara otomatis, termasuk perpanjangan sertifikat. |
+| **app** | Aplikasi Cafe POS: server API sekaligus tampilan web yang bisa dipasang di tablet (PWA). |
+| **db** | Database PostgreSQL. **Tidak** dibuka ke internet; hanya aplikasi dan layanan backup yang bisa mengaksesnya. |
+| **backup** | Membuat backup database setiap hari, mengenkripsinya, lalu mengirimnya ke penyimpanan di luar VPS. Setiap tanggal 1 juga menguji apakah backup bisa dipulihkan. |
+
+File yang mengatur semuanya: `compose.yaml` (susunan layanan) dan `.env` (pengaturan rahasia, **tidak** masuk git).
+
+---
+
+## 2. Yang perlu disiapkan
+
+| Kebutuhan | Keterangan |
+|---|---|
+| **VPS** | Server Linux **Ubuntu 24.04 LTS**. Ukuran awal yang disarankan **(PROPOSED)**: 2 vCPU, 2–4 GB RAM, 40 GB SSD. Pilih lokasi data center **Jakarta** (atau Singapura) agar respons cepat. |
+| **Domain** | Misalnya `namacafe.com`. Aplikasi akan memakai subdomain, misalnya `pos.namacafe.com`. |
+| **Penyimpanan backup di luar VPS** | Object storage yang kompatibel dengan S3 dari penyedia mana pun. Penyedianya keputusan Owner. Yang dibutuhkan: alamat endpoint, nama bucket, access key, dan secret key. |
+| **Password manager** | Untuk menyimpan isi file `.env`, terutama `RESTIC_PASSWORD`. **Tanpa `RESTIC_PASSWORD`, backup tidak bisa dibuka oleh siapa pun.** |
+| **Akses GitHub** | Untuk mengambil kode aplikasi ke VPS (lihat langkah 3.4). |
+
+---
+
+## 3. Memasang di VPS pertama kali
+
+Masuk ke VPS lewat SSH (data login diberikan penyedia VPS), lalu jalankan langkah berikut berurutan.
+
+### 3.1 Perbarui sistem dan aktifkan update keamanan otomatis
+
+```bash
+sudo apt update && sudo apt upgrade -y
+```
+
+```bash
+sudo apt install -y unattended-upgrades git
+```
+
+```bash
+sudo dpkg-reconfigure -plow unattended-upgrades
+```
+
+Pastikan jam server tersinkron (baris `System clock synchronized: yes`):
+
+```bash
+timedatectl
+```
+
+### 3.2 Firewall: hanya buka SSH, HTTP, dan HTTPS
+
+```bash
+sudo ufw allow OpenSSH && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 443/udp
+```
+
+```bash
+sudo ufw enable
+```
+
+Port database (5432) **tidak** dibuka.
+
+### 3.3 Pasang Docker (cara resmi dari Docker)
+
+```bash
+curl -fsSL https://get.docker.com -o get-docker.sh && sudo sh get-docker.sh
+```
+
+```bash
+sudo usermod -aG docker $USER
+```
+
+Keluar dari SSH lalu masuk lagi agar perubahan grup berlaku. Cek:
+
+```bash
+docker compose version
+```
+
+### 3.4 Ambil kode aplikasi
+
+Repository bersifat privat. Cara paling aman adalah **deploy key**: kunci khusus VPS yang hanya bisa membaca repository ini.
+
+1. Buat kunci di VPS:
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/pos_deploy -N ""
+   ```
+
+2. Tampilkan kunci publiknya, lalu salin:
+
+   ```bash
+   cat ~/.ssh/pos_deploy.pub
+   ```
+
+3. Di GitHub, buka repository → **Settings → Deploy keys → Add deploy key**. Tempel kuncinya dan **jangan** centang "Allow write access".
+4. Ambil kodenya:
+
+   ```bash
+   GIT_SSH_COMMAND="ssh -i ~/.ssh/pos_deploy" git clone git@github.com:superpc230-sketch/POS-CAFE.git ~/pos-cafe
+   ```
+
+   ```bash
+   cd ~/pos-cafe && git config core.sshCommand "ssh -i ~/.ssh/pos_deploy"
+   ```
+
+### 3.5 Isi file pengaturan `.env`
+
+```bash
+cp .env.example .env && nano .env
+```
+
+Isi setiap baris mengikuti petunjuk di dalam file. Untuk nilai acak (password database, kode setup, password backup), buat dengan:
+
+```bash
+openssl rand -hex 32
+```
+
+Simpan `.env` agar hanya bisa dibaca pemiliknya:
+
+```bash
+chmod 600 .env
+```
+
+**Salin seluruh isi `.env` ke password manager Owner.** File ini dibutuhkan untuk memulihkan sistem jika VPS rusak.
+
+### 3.6 Jalankan
+
+```bash
+sh infra/scripts/deploy.sh
+```
+
+Pemasangan pertama butuh beberapa menit. Setelah selesai, semua layanan harus berstatus `running` / `healthy`:
+
+```bash
+docker compose ps
+```
+
+---
+
+## 4. Domain dan HTTPS
+
+1. Di pengelola domain (tempat membeli domain), buat **DNS record**:
+   - Tipe: `A`
+   - Nama: `pos` (untuk `pos.namacafe.com`)
+   - Nilai: alamat IP VPS
+2. Tunggu beberapa menit sampai DNS aktif. Cek dari komputer mana pun:
+
+   ```bash
+   nslookup pos.namacafe.com
+   ```
+
+3. Pastikan `DOMAIN=pos.namacafe.com` di `.env`, lalu jalankan ulang Caddy:
+
+   ```bash
+   docker compose up -d caddy
+   ```
+
+Caddy otomatis meminta sertifikat HTTPS gratis (Let's Encrypt) dan memperpanjangnya sendiri. Jika gagal, lihat lognya:
+
+```bash
+docker compose logs caddy --tail 50
+```
+
+Penyebab paling umum: DNS belum mengarah ke IP VPS, atau port 80/443 tertutup.
+
+---
+
+## 5. Membuat Owner pertama
+
+1. Buka `https://pos.namacafe.com` di browser.
+2. Halaman **Selamat datang** muncul (hanya sekali seumur database).
+3. Isi **Kode setup** dengan nilai `SETUP_TOKEN` dari file `.env`. Jika `SETUP_TOKEN` dikosongkan, kode acak tercetak di log aplikasi:
+
+   ```bash
+   docker compose logs app | grep -i "kode setup"
+   ```
+
+4. Isi nama cafe, **zona waktu** (WIB/WITA/WIT), nama Anda, username, dan password (minimal 10 karakter).
+5. Setelah berhasil, halaman setup **terkunci permanen**. Tidak ada password bawaan dan tidak ada "pintu belakang".
+
+Langkah berikutnya di aplikasi:
+
+- **Karyawan & Akun**: tambah karyawan → buat akun. Sistem memberi **password sementara yang hanya tampil sekali**. Berikan langsung ke karyawan (jangan lewat grup chat). Karyawan wajib menggantinya saat login pertama.
+- **Hak Akses**: atur izin tiap role dan beri **wewenang approval** ke orang tertentu.
+- **Pengaturan**: pajak (bawaan **nonaktif**, bisa diaktifkan dengan persen berapa pun termasuk 0%), lebar kertas struk 58/80 mm.
+
+---
+
+## 6. Memasang aplikasi di tablet Android
+
+1. Buka **Chrome** di tablet, lalu kunjungi `https://pos.namacafe.com`.
+2. Ketuk menu **⋮** → **Instal aplikasi** (atau **Tambahkan ke layar utama**).
+3. Ikon **Cafe POS** muncul di layar utama dan terbuka layar penuh seperti aplikasi biasa.
+
+Penting untuk tablet kasir (makin penting mulai Fase 2, saat kasir bisa bekerja tanpa internet):
+
+- **Jangan menghapus data browser/Chrome** di tablet kasir.
+- Saat ada pemberitahuan "Versi baru aplikasi tersedia", tekan **Muat ulang** ketika sedang tidak melayani pelanggan.
+
+---
+
+## 7. Backup harian
+
+Yang terjadi otomatis setiap hari pukul `BACKUP_TIME` (bawaan 03:00, zona waktu `TZ`):
+
+1. Database disalin (`pg_dump`).
+2. Salinan dienkripsi dengan `RESTIC_PASSWORD` dan dikirim ke penyimpanan di luar VPS.
+3. Backup lama dirapikan: disimpan **14 harian, 8 mingguan, 12 bulanan** (keputusan Owner).
+4. Setiap **tanggal 1**, backup terbaru otomatis diuji dengan cara dipulihkan ke database sementara (lihat bagian 8).
+
+Melihat hasil backup terakhir:
+
+```bash
+docker compose logs backup --tail 30
+```
+
+Daftar semua backup yang tersimpan:
+
+```bash
+docker compose run --rm backup restic snapshots
+```
+
+Membuat backup saat ini juga (misalnya sebelum mengubah sesuatu yang besar):
+
+```bash
+docker compose run --rm backup backup.sh manual
+```
+
+Kehilangan data maksimal dengan backup harian adalah **24 jam** (keputusan Owner). Karena itu, backup juga otomatis dibuat **sebelum setiap update** (bagian 10).
+
+---
+
+## 8. Uji restore (aman, tidak menyentuh data asli)
+
+Backup baru bisa dipercaya kalau terbukti bisa dipulihkan. Uji ini memulihkan backup ke database **sementara**, membandingkan jumlah datanya, lalu menghapus database sementara itu. Data asli tidak tersentuh.
+
+```bash
+docker compose run --rm backup restore-check.sh
+```
+
+Hasil yang benar diakhiri dengan `UJI RESTORE BERHASIL`. Pengujian ini berjalan otomatis setiap tanggal 1; jalankan juga secara manual minimal sebulan sekali dan catat hasilnya.
+
+**Hasil uji di lingkungan pengembangan (13 Des 2026):** sistem dihapus total (termasuk database), dipasang ulang dari nol, lalu dipulihkan dari backup. Data pengguna, karyawan, pengaturan, dan catatan aktivitas **sama persis** dengan sebelum dihapus (dibandingkan dengan sidik data/md5). Login Owner berhasil, dan catatan aktivitas tetap tidak bisa diubah.
+
+---
+
+## 9. Pemulihan penuh saat darurat
+
+Gunakan **hanya** jika database rusak atau VPS hilang. Pemulihan mengganti **seluruh** isi database dengan isi backup; data setelah waktu backup itu akan hilang.
+
+### 9.1 VPS masih ada, database rusak
+
+1. Hentikan aplikasi (agar tidak ada yang menulis data):
+
+   ```bash
+   docker compose stop app
+   ```
+
+2. Pilih backup. Untuk memakai yang terbaru, lewati langkah ini. Untuk memilih yang lain, catat kolom `ID`:
+
+   ```bash
+   docker compose run --rm backup restic snapshots
+   ```
+
+3. Pulihkan. Ganti `latest` dengan ID backup jika memilih backup tertentu:
+
+   ```bash
+   docker compose run --rm -e CONFIRM_RESTORE=PULIHKAN backup restore.sh latest
+   ```
+
+4. Nyalakan kembali aplikasi:
+
+   ```bash
+   docker compose start app
+   ```
+
+5. Buka aplikasi, login, dan periksa data terakhir.
+
+### 9.2 VPS hilang/rusak total
+
+1. Siapkan VPS baru: ikuti bagian **3.1 sampai 3.4**.
+2. Pulihkan file `.env` dari password manager Owner (`RESTIC_PASSWORD` dan data penyimpanan backup harus sama persis).
+3. Nyalakan database dan layanan backup saja:
+
+   ```bash
+   docker compose up -d db backup
+   ```
+
+4. Pulihkan:
+
+   ```bash
+   docker compose run --rm -e CONFIRM_RESTORE=PULIHKAN backup restore.sh latest
+   ```
+
+5. Nyalakan semua:
+
+   ```bash
+   sh infra/scripts/deploy.sh
+   ```
+
+6. Jika IP VPS berubah, perbarui DNS record (bagian 4).
+
+---
+
+## 10. Memperbarui aplikasi
+
+Update hanya dipasang setelah **diuji di staging** (bagian 12) dan disetujui Owner.
+
+```bash
+cd ~/pos-cafe && sh infra/scripts/deploy.sh
+```
+
+Yang dilakukan skrip ini:
+
+1. Mengambil kode terbaru.
+2. **Membuat backup "sebelum-update"** sebelum database diubah.
+3. Membangun versi baru.
+4. Menjalankan versi baru. Perubahan struktur database (migrasi) berjalan otomatis dan berversi; data lama tidak ditimpa.
+
+Pilih waktu sepi (misalnya setelah tutup). Mulai Fase 2, pastikan juga tablet kasir sudah tersinkron (tidak ada transaksi yang menunggu dikirim) sebelum update.
+
+---
+
+## 11. Membatalkan update (rollback)
+
+Jika versi baru bermasalah:
+
+1. Hentikan aplikasi:
+
+   ```bash
+   docker compose stop app
+   ```
+
+2. Cari backup **sebelum-update** yang terakhir dan catat `ID`-nya:
+
+   ```bash
+   docker compose run --rm backup restic snapshots --tag sebelum-update
+   ```
+
+3. Pulihkan database ke kondisi sebelum update (ganti `ID_BACKUP`):
+
+   ```bash
+   docker compose run --rm -e CONFIRM_RESTORE=PULIHKAN backup restore.sh ID_BACKUP
+   ```
+
+4. Kembalikan versi aplikasi sebelumnya. Lihat nilai `PREVIOUS_APP_VERSION` di `.env`, lalu jalankan (ganti `VERSI_SEBELUMNYA`):
+
+   ```bash
+   APP_VERSION=VERSI_SEBELUMNYA docker compose up -d app
+   ```
+
+5. Ubah juga baris `APP_VERSION=` di `.env` menjadi versi sebelumnya agar tetap dipakai setelah server restart.
+
+Catatan: data yang dimasukkan **setelah** update dan sebelum rollback akan hilang. Karena itu rollback diputuskan Owner, dan update dipasang di waktu sepi.
+
+---
+
+## 12. Server staging (uji coba sebelum produksi)
+
+**Staging** adalah salinan sistem untuk mencoba update sebelum dipasang di produksi, sesuai aturan blueprint "staging terpisah dari production".
+
+Cara yang disarankan **(PROPOSED)**: VPS kecil terpisah dengan subdomain sendiri, misalnya `staging-pos.namacafe.com`.
+
+- Pasang dengan langkah yang sama (bagian 3–5), tetapi dengan `.env` **berbeda**: password database, kode setup, dan password backup sendiri.
+- Staging **tidak boleh** memakai repositori backup produksi. Isi `RESTIC_REPOSITORY` dengan lokasi lain (atau bucket lain).
+- Jangan isi staging dengan data pribadi karyawan sungguhan. Pakai data contoh.
+- VPS staging boleh dimatikan saat tidak dipakai untuk menghemat biaya, jika penyedia VPS menghitung biaya per jam.
+
+---
+
+## 13. Pemulihan akun Owner (lupa password)
+
+Tidak ada tombol "lupa password" di aplikasi dan tidak ada akun rahasia. Ini disengaja demi keamanan.
+
+- **Masih ada Owner lain yang bisa login:** Owner tersebut membuka **Hak Akses → Akun Owner → Reset password**.
+- **Tidak ada Owner yang bisa login:** pemulihan hanya bisa dilakukan oleh orang yang punya akses SSH ke VPS:
+
+  ```bash
+  docker compose exec app node dist/reset-owner.js USERNAME_OWNER
+  ```
+
+  Perintah ini menampilkan **password sementara**, mencabut semua sesi login lama akun tersebut, dan mewajibkan ganti password saat login. Tindakan ini tercatat di Catatan Aktivitas sebagai "Pemulihan akun Owner (dari server)".
+
+Karyawan yang lupa password cukup meminta Owner menekan **Reset password** di halaman karyawan.
+
+---
+
+## 14. Pemeriksaan rutin
+
+| Kapan | Apa | Perintah / tempat |
+|---|---|---|
+| Harian | Aplikasi bisa dibuka | `https://pos.namacafe.com/api/health` menampilkan `"ok":true` |
+| Mingguan | Backup terakhir berhasil | `docker compose logs backup --tail 30` |
+| Mingguan | Siapa saja yang login | Aplikasi → **Sesi Login**; cabut perangkat yang tidak dikenal |
+| Bulanan | Uji restore | `docker compose run --rm backup restore-check.sh` |
+| Bulanan | Ruang disk VPS | `df -h /` (sisakan minimal 20% kosong) |
+| Bulanan | Update keamanan server | Otomatis (bagian 3.1); restart VPS di waktu sepi jika diminta: `sudo reboot` |
+
+Melihat log aplikasi jika ada keluhan:
+
+```bash
+docker compose logs app --tail 100
+```
+
+---
+
+## 15. Larangan penting
+
+- ❌ **Jangan** menjalankan `docker compose down -v`. Opsi `-v` **menghapus database**.
+- ❌ **Jangan** membuka port database (5432) ke internet.
+- ❌ **Jangan** mengirim isi `.env`, password, atau password sementara lewat grup chat atau email.
+- ❌ **Jangan** mengubah data langsung di database. Semua perubahan lewat aplikasi agar tercatat di Catatan Aktivitas.
+- ❌ **Jangan** memasang update langsung di produksi tanpa mencobanya di staging.
+- ❌ **Jangan** menghapus data browser di tablet kasir.
+- ✅ **Simpan** salinan `.env` (terutama `RESTIC_PASSWORD`) di password manager Owner.

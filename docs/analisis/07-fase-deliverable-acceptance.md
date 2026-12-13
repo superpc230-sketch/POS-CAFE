@@ -8,7 +8,7 @@ Urutan fase mengikuti blueprint §15. Prinsip: **satu fase disetujui Owner → d
 
 | Deliverable | Keterangan |
 |---|---|
-| Repository monorepo | `apps/web`, `apps/api`, `packages/shared`, `infra`, CI (lint, typecheck, test) |
+| Repository monorepo | `apps/web`, `apps/api`, `packages/shared`, `infra`, CI (typecheck, test, build, Docker, pemindai secret) |
 | Database + migrasi berversi | Tabel inti (§1 ERD), `system_setup`, audit log append-only |
 | Initial Owner Setup | Sekali per database, terkunci permanen, tanpa password default |
 | Login, logout, sesi bisa dicabut | Argon2id, rate limit, cookie aman |
@@ -16,19 +16,21 @@ Urutan fase mengikuti blueprint §15. Prinsip: **satu fase disetujui Owner → d
 | RBAC + approval grants | Matriks [05](05-role-permission-privasi.md) sebagai data, bisa diatur Owner |
 | Audit log | Semua aksi akun/izin tercatat |
 | PWA shell | Bisa dipasang ke Home Screen, tema #FDEB9E, halaman offline sederhana |
-| Design tokens terpasang | `design-system/tokens.json` → paket `design-tokens` |
+| Design tokens terpasang | `design-system/tokens.json` → `tokens.css` → dipakai `apps/web` |
 | Infra | Docker Compose (Caddy + API + PostgreSQL), staging terpisah, HTTPS otomatis |
 | Backup & restore | Backup harian terenkripsi ke luar VPS + **uji restore** yang didokumentasikan |
 | Runbook (bahasa Indonesia) | Instalasi VPS, domain/HTTPS, setup Owner pertama, backup/restore, pemulihan akun Owner |
 
-**Acceptance test Fase 0:**
-- [ ] Setup Owner hanya bisa dijalankan sekali; percobaan kedua (termasuk dua permintaan bersamaan) ditolak.
-- [ ] Password tersimpan sebagai hash Argon2id, tidak ada plaintext di database maupun log.
-- [ ] Owner dapat melihat dan mencabut sesi; sesi yang dicabut langsung tidak bisa dipakai.
-- [ ] Akun biasa tidak dapat mengakses endpoint approval/pengaturan (diuji langsung ke API, bukan hanya UI).
-- [ ] Login gagal berulang dibatasi (rate limit).
-- [ ] Restore backup ke server kosong berhasil dan datanya sama.
-- [ ] Tidak ada secret di repository (pemindai CI lulus).
+**Acceptance test Fase 0** (status 13 Des 2026, lingkungan pengembangan):
+- [x] Setup Owner hanya bisa dijalankan sekali; percobaan kedua (termasuk dua permintaan bersamaan) ditolak. — `apps/api/test/setup.test.ts` (8 permintaan bersamaan → tepat 1 berhasil)
+- [x] Password tersimpan sebagai hash Argon2id, tidak ada plaintext di database maupun log. — `setup.test.ts`, `auth.test.ts`
+- [x] Owner dapat melihat dan mencabut sesi; sesi yang dicabut langsung tidak bisa dipakai. — `auth.test.ts` + tes browser `apps/web/e2e/fase0.spec.ts`
+- [x] Akun biasa tidak dapat mengakses endpoint approval/pengaturan (diuji langsung ke API, bukan hanya UI). — `rbac.test.ts`
+- [x] Login gagal berulang dibatasi (rate limit). — `auth.test.ts`
+- [x] Restore backup ke server kosong berhasil dan datanya sama. — diuji dengan Docker Compose lengkap: sistem dihapus total lalu dipulihkan; sidik data (md5) sama persis. Langkahnya di [runbook §8–9](../runbook.md). **Wajib diulang di VPS sungguhan** setelah penyimpanan backup dipilih.
+- [x] Tidak ada secret di repository. — pemindai gitleaks dijalankan lokal; juga berjalan di CI GitHub.
+
+**Belum bisa dikerjakan (menunggu Owner):** pemasangan di VPS & domain (K2), lokasi penyimpanan backup di luar VPS, server staging.
 
 ## Fase 1 — POS online
 

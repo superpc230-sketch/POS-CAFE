@@ -2,8 +2,9 @@
 
 Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mode di satu tablet POS, data utama di VPS.
 
-> **Status: Tahap analisis. Belum ada kode aplikasi.**
-> Sesuai blueprint §0 dan §18, implementasi baru dimulai setelah Owner menyetujui analisis di bawah dan menjawab [keputusan yang dibutuhkan](docs/analisis/08-keputusan-yang-dibutuhkan.md).
+> **Status: Fase 0 (Fondasi) selesai dibangun dan lulus tes otomatis.** Menunggu pemeriksaan dan persetujuan Owner sebelum Fase 1 (POS online) dimulai.
+>
+> Fase 0 berisi: pendaftaran Owner pertama, login aman, akun karyawan dengan password sementara, hak akses (role + wewenang approval), sesi login yang bisa dicabut, catatan aktivitas yang tidak bisa diubah, pengaturan (pajak opsional, kertas struk 58/80 mm, zona waktu), aplikasi yang bisa dipasang di tablet (PWA), Docker + HTTPS, dan backup harian terenkripsi yang sudah diuji pemulihannya.
 
 ## Isi repository
 
@@ -18,8 +19,75 @@ Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mo
 | [`docs/analisis/06-risiko-teknis.md`](docs/analisis/06-risiko-teknis.md) | Risiko teknis dan penanganannya |
 | [`docs/analisis/07-fase-deliverable-acceptance.md`](docs/analisis/07-fase-deliverable-acceptance.md) | Fase, deliverable, acceptance test |
 | [`docs/analisis/08-keputusan-yang-dibutuhkan.md`](docs/analisis/08-keputusan-yang-dibutuhkan.md) | **Pertanyaan untuk Owner** |
+| [`docs/runbook.md`](docs/runbook.md) | **Panduan operasional**: pasang di VPS, domain/HTTPS, Owner pertama, backup/restore, update, rollback, pemulihan akun Owner |
 | [`design-system/`](design-system/README.md) | Design system warna dasar #FDEB9E: token, panduan, pratinjau visual |
+| `apps/api/` | Server API (Node.js + Fastify + PostgreSQL). Migrasi database berversi di `apps/api/drizzle/` |
+| `apps/web/` | Tampilan web/PWA (React). Tes browser di `apps/web/e2e/` |
+| `packages/shared/` | Aturan bersama server & tampilan: daftar izin, validasi isian, bentuk data |
+| `infra/`, `compose.yaml`, `Dockerfile` | Docker Compose, Caddy (HTTPS), layanan backup (restic), skrip update |
+| `.github/workflows/ci.yml` | Pemeriksaan otomatis di GitHub: typecheck, tes, build, Docker, pemindai secret |
 
 ## Melihat pratinjau tampilan
 
 Buka `design-system/preview.html` di browser (cukup klik dua kali file-nya setelah diunduh).
+
+## Untuk pengembang
+
+Kebutuhan: Node.js 22, PostgreSQL 16 (lokal), npm.
+
+1. Pasang dependensi:
+
+   ```bash
+   npm ci
+   ```
+
+2. Buat database lokal (contoh nama: `pos_dev`, `pos_test`, `pos_e2e`), lalu buat file `apps/api/.env` (tidak masuk git):
+
+   ```bash
+   DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:5432/pos_dev
+   SETUP_TOKEN=kode-setup-lokal
+   TEST_DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:5432/pos_test
+   E2E_DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:5432/pos_e2e
+   ```
+
+   Database tes **dikosongkan** setiap kali tes berjalan, jadi namanya wajib berakhiran `_test` atau `_e2e` (tes menolak berjalan di database lain).
+
+3. Jalankan server API dan tampilan web (dua terminal):
+
+   ```bash
+   npm run dev:api
+   ```
+
+   ```bash
+   npm run dev:web
+   ```
+
+   Buka `http://localhost:5173`.
+
+### Menjalankan tes
+
+```bash
+npm run typecheck && npm test
+```
+
+Tes browser (Playwright) memakai hasil build produksi:
+
+```bash
+npm run build && npm run e2e
+```
+
+### Mengubah warna/token desain
+
+Ubah `design-system/tokens.json`, lalu:
+
+```bash
+npm run tokens
+```
+
+### Mengubah struktur database
+
+Ubah `apps/api/src/db/schema.ts`, lalu buat file migrasi baru (jangan mengedit migrasi lama yang sudah dipakai):
+
+```bash
+npm run db:generate
+```

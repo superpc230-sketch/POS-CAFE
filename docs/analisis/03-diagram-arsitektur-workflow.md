@@ -56,7 +56,9 @@ flowchart TD
 
 Penguncian setup memakai baris tunggal `system_setup` dengan constraint unik. Dua permintaan setup yang datang bersamaan tidak bisa membuat dua Owner.
 
-Pemulihan akun Owner (blueprint §2.1 no. 7): lewat perintah di server (SSH ke VPS) yang membuat tautan reset sekali pakai berumur pendek, dicatat di audit log. Tidak ada tombol "lupa password" yang bisa dipakai orang luar untuk akun Owner. Prosedurnya akan ditulis di runbook Fase 0.
+Pemulihan akun Owner (blueprint §2.1 no. 7): lewat perintah di server (SSH ke VPS) yang membuat password sementara, mencabut semua sesi akun itu, mewajibkan ganti password saat login, dan mencatatnya di audit log. Tidak ada tombol "lupa password" yang bisa dipakai orang luar untuk akun Owner. Prosedurnya ada di [runbook](../runbook.md).
+
+Halaman setup awal juga meminta **kode setup** (`SETUP_TOKEN`) yang hanya diketahui orang yang memasang server. Tanpa kode ini, orang lain yang kebetulan membuka alamat aplikasi sebelum Owner mendaftar tidak bisa mengambil alih akun Owner.
 
 ## 3. POS online
 
