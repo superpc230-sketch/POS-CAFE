@@ -419,7 +419,7 @@ a.list-row:hover, button.list-row:hover { background: var(--color-background-sur
 .chip { flex: none; min-height: 40px; padding: 0 var(--space-4); border-radius: var(--radius-full); border: 1.5px solid var(--color-border-default); background: var(--color-background-surface); font: inherit; font-weight: var(--font-weight-semibold); cursor: pointer; color: var(--color-neutral-800); }
 .chip[aria-selected="true"] { background: var(--color-background-brand); border-color: var(--color-brand-700); color: var(--color-neutral-950); }
 .menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2); }
-.menu-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 92px; padding: var(--space-3); border-radius: var(--radius-lg); border: 1.5px solid var(--color-border-default); border-left-width: 6px; background: var(--color-background-surface); font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.menu-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 92px; padding: var(--space-3) 38px var(--space-3) var(--space-3); border-radius: var(--radius-lg); border: 1.5px solid var(--color-border-default); border-left-width: 6px; background: var(--color-background-surface); font: inherit; text-align: left; cursor: pointer; color: inherit; }
 .menu-tile:hover { background: var(--color-background-surface-subtle); }
 .menu-tile:active { transform: translateY(1px); }
 .menu-tile:disabled { opacity: .6; cursor: not-allowed; }

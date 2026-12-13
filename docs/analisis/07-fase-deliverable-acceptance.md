@@ -49,15 +49,17 @@ Urutan fase mengikuti blueprint §15. Prinsip: **satu fase disetujui Owner → d
 | Quick Switch PIN | Untuk tablet bersama |
 | Dashboard dasar | Omzet hari ini, jumlah transaksi, transaksi terbuka, metode bayar, menu terlaris |
 
-**Acceptance test Fase 1 (§16 POS):**
-- [ ] Pesanan tambahan tidak membuat tagihan baru.
-- [ ] Pindah meja mempertahankan sesi dan riwayat.
-- [ ] Item batal tidak masuk total, tetap terlihat dengan alasan.
-- [ ] Centang/uncheck tercatat pelaku dan waktunya.
-- [ ] Split payment hanya lunas jika seluruh nominal terpenuhi.
-- [ ] Kembalian tunai benar (tes unit untuk banyak kombinasi).
-- [ ] QRIS yang belum terverifikasi tidak membuat transaksi lunas.
-- [ ] Riwayat tidak bisa diubah tanpa izin.
+**Acceptance test Fase 1 (§16 POS):** semua lulus tes otomatis (status: dibangun, menunggu pemeriksaan Owner).
+- [x] Pesanan tambahan tidak membuat tagihan baru. — `apps/api/test/pos.test.ts`, `apps/web/e2e/fase1.spec.ts`
+- [x] Pindah meja mempertahankan sesi dan riwayat. — `pos.test.ts`
+- [x] Item batal tidak masuk total, tetap terlihat dengan alasan. — `pos.test.ts`, `fase1.spec.ts`
+- [x] Centang/uncheck tercatat pelaku dan waktunya. — `pos.test.ts` (audit + tabel `order_item_checks`)
+- [x] Split payment hanya lunas jika seluruh nominal terpenuhi. — `pos.test.ts`, `fase1.spec.ts`
+- [x] Kembalian tunai benar (tes unit untuk banyak kombinasi). — `packages/shared/test/money.test.ts`
+- [x] QRIS yang belum terverifikasi tidak membuat transaksi lunas. — `pos.test.ts`, `fase1.spec.ts`
+- [x] Riwayat tidak bisa diubah tanpa izin. — `pos.test.ts`: tagihan lunas menolak semua perubahan (409), dan trigger database menolak UPDATE/DELETE langsung
+
+**Tambahan yang ikut diuji:** pembayaran ganda dari dua tablet bersamaan tidak membuat kelebihan bayar; kirim ulang pesanan/pembayaran saat koneksi putus tidak membuat data ganda; total yang berubah di tablet lain menolak pembayaran (`TOTAL_CHANGED`); PIN salah 5× terkunci sementara; cetak ulang bertanda "CETAK ULANG"; tampilan ponsel tanpa geser ke samping.
 
 ## Fase 2 — POS offline
 

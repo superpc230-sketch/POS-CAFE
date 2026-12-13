@@ -74,3 +74,24 @@ Usulan awal untuk disetujui atau diubah:
 
 ### K13. Identitas brand (TBD 1)
 - **Tidak menghalangi**, tapi dibutuhkan sebelum go-live: nama cafe (untuk header aplikasi dan struk), file logo, dan persetujuan font usulan (Plus Jakarta Sans). Pratinjau tampilan ada di [design-system/preview.html](../../design-system/preview.html).
+
+
+---
+
+## Keputusan sementara di Fase 1 (PROPOSED) — mohon dicek Owner
+
+Hal-hal di bawah **belum ditentukan blueprint/Owner**, jadi saya pakai usulan yang aman dan **mudah diubah**. Tidak ada tarif, harga, gaji, atau batas approval yang dikarang.
+
+| No | Hal | Usulan yang dipakai sekarang | Bisa diubah di |
+|---|---|---|---|
+| P1 | Pajak dihitung dari harga sebelum/sesudah diskon (TBD 5) | **Setelah diskon**. Pajak tetap nonaktif (G3) | Pengaturan → Pajak |
+| P2 | Batas diskon kasir (K9) | **Tidak dibatasi** selain tidak boleh melebihi harga; **alasan wajib** dan tercatat | Menunggu keputusan Owner |
+| P3 | Status "perlu dibersihkan" | Ditandai **manual** oleh kasir; hilang otomatis saat meja dipakai lagi | — |
+| P4 | PIN ganti pengguna | **6 angka**, tidak boleh angka sama/berurutan; salah 5× → kunci 5 menit, lalu 10, 20, … maks. 60 menit; **Owner tidak memakai PIN**; reset password menghapus PIN | — |
+| P5 | Antrean dapur/bar | Pesanan yang sudah dibayar **tetap tampil** sampai dicentang selesai; item selesai tetap di tempatnya (bisa disembunyikan) | — |
+| P6 | Penanda "BARU" di antrean | Selama **3 menit** setelah dikirim, **tanpa suara** | — |
+| P7 | Nomor tagihan | `YYMMDD-NNN` per hari (mis. `261213-001`), menurut zona waktu cafe | — |
+| P8 | Printer (K6/TBD 16) | Cetak lewat **dialog cetak tablet** (layanan cetak Android) dengan lebar 58/80 mm sesuai Pengaturan. Diatur ulang setelah model printer diketahui | Pengaturan → Printer |
+| P9 | Takeaway | Nama pelanggan **opsional** | — |
+
+Masih terbuka dari daftar sebelumnya: **K2** VPS & domain, penyedia penyimpanan backup, **K6** model printer, **K9** bentuk diskon/promo, **K13** nama & logo cafe untuk struk, server staging.

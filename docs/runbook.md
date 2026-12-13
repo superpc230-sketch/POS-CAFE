@@ -234,6 +234,36 @@ Penting untuk tablet kasir (makin penting mulai Fase 2, saat kasir bisa bekerja 
 - **Jangan menghapus data browser/Chrome** di tablet kasir.
 - Saat ada pemberitahuan "Versi baru aplikasi tersedia", tekan **Muat ulang** ketika sedang tidak melayani pelanggan.
 
+### 6.1 Menyiapkan kasir pertama kali (Fase 1)
+
+1. Owner masuk → **Meja & Lantai** → tambah lantai/area (mis. "Lantai 1"), lalu **+ Meja**. Bisa sekaligus: `1-12`, `01-12`, atau `A1, A2, VIP`. Meja yang tidak dipakai cukup **dinonaktifkan** (tidak dihapus).
+2. **Menu** → tambah **kategori** dulu (pilih antrean: Makanan → dapur, Minuman → bar), lalu tambah **menu** dan harganya (belum termasuk pajak). Mengubah harga hanya berlaku untuk pesanan berikutnya; harga lama tersimpan di **Riwayat harga**.
+3. **Pengaturan** → periksa pajak (bawaan: nonaktif), lebar kertas struk (58/80 mm), dan tulisan bawah struk.
+4. **Karyawan & Akun** → buat akun kasir dengan role **Kasir / Operasional**. Laporan penjualan bawaan hanya untuk Owner; bisa diberikan lewat **Hak Akses** (izin "Lihat dashboard penjualan dan laporan pembatalan").
+
+### 6.2 Tablet kasir bersama dan PIN
+
+1. Di **tablet kasir** (bukan HP pribadi), Owner masuk → **Tablet POS** → **Jadikan perangkat ini Tablet POS**.
+2. Owner menekan **Ganti pengguna**. Setiap karyawan masuk sekali dengan password, lalu **Akun Saya → PIN tablet POS** → buat PIN 6 angka.
+3. Sesudah itu, di layar masuk cukup **ketuk nama → ketik PIN**. Pengguna sebelumnya otomatis keluar, dan semua transaksi tercatat atas nama yang sedang masuk.
+4. PIN salah 5 kali → terkunci sementara (5 menit, lalu makin lama sampai 60 menit). Karyawan tetap bisa masuk dengan password.
+5. **Tablet hilang/diganti**: dari perangkat lain, Owner → **Tablet POS** → **Cabut**. Semua orang di tablet itu langsung keluar dan semua PIN-nya terhapus.
+6. Owner **tidak** memakai PIN; Owner selalu masuk dengan password.
+
+### 6.3 Mencetak tagihan dan struk
+
+- Tombol **Cetak tagihan** (sebelum bayar) dan **Cetak struk** (sesudah lunas) membuka dialog cetak Android. Pilih printer struk lewat layanan cetak yang disediakan aplikasi printer (dipasang dari Play Store sesuai merek printer).
+- Atur ukuran kertas di dialog cetak sama dengan Pengaturan (58 mm atau 80 mm), margin **tidak ada/none**.
+- Setiap cetak dicatat. Cetak kedua dan seterusnya otomatis bertanda **\*\*\* CETAK ULANG \*\*\***. Cetak ulang struk lama ada di **Riwayat Transaksi**.
+- Model printer belum ditentukan (K6). Setelah printernya ada, tata letak struk akan diuji dan disesuaikan.
+
+### 6.4 Aturan harian di layar kasir
+
+- **QRIS**: catat dulu, lalu tekan **Sudah masuk** hanya bila uangnya sudah terlihat di aplikasi merchant/mutasi. Sebelum itu tagihan belum lunas.
+- **Batal item** dan **diskon** wajib alasan; semuanya masuk catatan aktivitas, dan pembatalan muncul di **Laporan Penjualan → Laporan pembatalan item** (yang dibatalkan setelah selesai dibuat diberi tanda).
+- **Tagihan lunas tidak bisa diubah** (G11). Data transaksi tidak bisa dihapus, termasuk lewat database langsung.
+- Bila muncul "Data belum diperbarui" atau "Offline", **jangan menerima pembayaran dulu**; tunggu tersambung. Bila koneksi putus tepat saat mengirim, tekan **Kirim ulang**: aman, tidak akan tercatat dua kali. Kasir offline penuh hadir di Fase 2.
+
 ---
 
 ## 7. Backup harian

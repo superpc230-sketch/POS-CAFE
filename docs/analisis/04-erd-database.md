@@ -294,6 +294,27 @@ Constraint penting:
 - Satu meja hanya boleh punya satu sesi `OPEN` (indeks unik parsial `table_id WHERE status = 'OPEN'`).
 - Total sesi selalu **dihitung ulang di server** dari item aktif + pajak; nilai dari tablet hanya dibandingkan (jika berbeda → CONFLICT).
 
+### Yang benar-benar dibuat di Fase 1 (migrasi `0002_pos.sql` + `0003_pos_guards.sql`)
+
+Rancangan di atas diwujudkan dengan beberapa penyesuaian nama dan tambahan:
+
+| Tabel | Isi | Catatan |
+|---|---|---|
+| `floors`, `dining_tables` | Lantai/area dan meja | `dining_tables` (bukan `tables`, kata khusus SQL). Status "perlu dibersihkan" disimpan di meja; status terisi dihitung dari sesi terbuka |
+| `menu_categories`, `menu_items`, `menu_price_history` | Menu, stasiun (dapur/bar), riwayat harga | Riwayat harga append-only |
+| `bill_counters` | Nomor tagihan harian `YYMMDD-NNN` | Per outlet per tanggal lokal |
+| `table_sessions` | Tagihan (dine-in/takeaway) | Satu tagihan terbuka per meja (indeks unik parsial). Pajak disalin saat tagihan dibuka |
+| `table_session_moves` | Riwayat pindah meja | |
+| `order_batches`, `order_items` | Pesanan per kirim, item dengan salinan nama/harga/stasiun | `cancelled_qty` hanya bisa bertambah; status selesai (`is_done`) tetap bisa dicentang setelah lunas |
+| `order_item_checks` | Riwayat centang/uncheck antrean | Siapa dan kapan |
+| `item_cancellations` | Pembatalan item + alasan | Catatan wajib untuk "Lainnya"; `was_done` menandai batal setelah selesai dibuat |
+| `bill_discounts` | Diskon tagihan/item + alasan | Satu diskon aktif per tagihan dan per item; dihapus = status REMOVED, bukan dihapus |
+| `payments` | Tunai/QRIS | Tunai: kembalian = diterima − nominal (dicek database). QRIS mulai "menunggu dicek" |
+| `receipt_prints` | Catatan cetak tagihan/struk | Cetak ulang ditandai |
+| `devices`, `device_user_pins` | Tablet POS bersama dan PIN per pengguna per tablet | PIN disimpan sebagai hash Argon2id |
+
+Pengaman di database (trigger): tabel transaksi POS **tidak bisa DELETE/TRUNCATE**; tagihan yang sudah **lunas/dibatalkan tidak bisa di-UPDATE**; item, diskon, pembayaran, dan pindah meja hanya bisa ditambah selama tagihan masih terbuka.
+
 ## 3. Sinkronisasi
 
 ```mermaid

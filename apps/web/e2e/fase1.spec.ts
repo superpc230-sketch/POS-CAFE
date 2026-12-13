@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { login, OWNER, shot, STAFF, watchConsole } from './helpers';
+import { login, loginHome, OWNER, shot, STAFF, watchConsole } from './helpers';
 
 /**
  * Alur Fase 1 (POS online) di browser, melanjutkan data dari fase0.spec.ts.
@@ -38,7 +38,7 @@ async function pick(page: Page, dialogName: string, items: [string, number][]) {
 
 test('Owner menyiapkan lantai, meja, kategori, dan menu', async ({ page }) => {
   const problems = watchConsole(page);
-  await login(page, OWNER.username, OWNER.password);
+  await loginHome(page, OWNER);
   await page.getByRole('navigation', { name: 'Menu utama' }).getByRole('link', { name: 'Meja & Lantai' }).click();
   await expect(page.getByText('Belum ada lantai/area')).toBeVisible();
   await page.getByRole('button', { name: 'Lantai / area' }).click();
@@ -88,7 +88,7 @@ test('Owner menyiapkan lantai, meja, kategori, dan menu', async ({ page }) => {
 test('kasir: buka meja, pesan, antrean, tambah pesanan, batal item, diskon, bayar tunai, struk', async ({ page }) => {
   const problems = watchConsole(page);
   await stubPrint(page);
-  await login(page, OWNER.username, OWNER.password);
+  await loginHome(page, OWNER);
   await page.getByRole('navigation', { name: 'Menu utama' }).getByRole('link', { name: 'Kasir' }).click();
   await expect(page.getByText('Pilih meja atau takeaway')).toBeVisible();
   await shot(page, '22-kasir-kosong');
@@ -115,7 +115,7 @@ test('kasir: buka meja, pesan, antrean, tambah pesanan, batal item, diskon, baya
   await expect(food.getByText('Nasi Goreng')).toBeVisible();
   await expect(food.getByText('“tidak pedas”')).toBeVisible();
   await expect(drink.getByText('Es Kopi Susu')).toBeVisible();
-  await expect(drink.getByText('BARU')).toBeVisible();
+  await expect(drink.getByText('BARU', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Meja 1, Terisi, Rp72\.000/ })).toBeVisible();
   await shot(page, '24-kasir-meja-terisi');
 
@@ -190,7 +190,7 @@ test('kasir: buka meja, pesan, antrean, tambah pesanan, batal item, diskon, baya
 
 test('takeaway bayar QRIS (dicek manual) dan meja lain bayar split tunai + QRIS', async ({ page }) => {
   const problems = watchConsole(page);
-  await login(page, OWNER.username, OWNER.password);
+  await loginHome(page, OWNER);
   await page.goto('/kasir');
 
   await page.getByRole('button', { name: 'Takeaway baru' }).click();
@@ -237,7 +237,7 @@ test('takeaway bayar QRIS (dicek manual) dan meja lain bayar split tunai + QRIS'
 test('riwayat (cetak ulang bertanda) dan laporan penjualan harian', async ({ page }) => {
   const problems = watchConsole(page);
   await stubPrint(page);
-  await login(page, OWNER.username, OWNER.password);
+  await loginHome(page, OWNER);
   await page.getByRole('navigation', { name: 'Menu utama' }).getByRole('link', { name: 'Riwayat Transaksi' }).click();
   await expect(page.getByText('3 transaksi lunas · Rp136.800')).toBeVisible();
   await shot(page, '29-riwayat');
@@ -262,7 +262,7 @@ test('riwayat (cetak ulang bertanda) dan laporan penjualan harian', async ({ pag
 
 test('tablet bersama: Owner mendaftarkan tablet, karyawan membuat PIN, lalu ganti pengguna dengan PIN', async ({ page }) => {
   const problems = watchConsole(page);
-  await login(page, OWNER.username, OWNER.password);
+  await loginHome(page, OWNER);
   await page.getByRole('navigation', { name: 'Menu utama' }).getByRole('link', { name: 'Tablet POS' }).click();
   await page.getByRole('button', { name: 'Jadikan perangkat ini Tablet POS' }).click();
   await expect(page.getByText('Terdaftar sebagai "Tablet Kasir"')).toBeVisible();
@@ -306,7 +306,7 @@ test('tampilan ponsel: layar kasir menjadi tab tanpa scroll ke samping', async (
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   const problems = watchConsole(page);
-  await login(page, OWNER.username, OWNER.password);
+  await loginHome(page, OWNER);
   await page.goto('/kasir');
   await expect(page.getByRole('tab', { name: 'Meja' })).toBeVisible();
   await page.getByRole('button', { name: /^Meja 3, Kosong/ }).click();
@@ -319,7 +319,8 @@ test('tampilan ponsel: layar kasir menjadi tab tanpa scroll ke samping', async (
   await d.getByRole('button', { name: 'Kirim ke dapur/bar' }).click();
   await expect(page.getByTestId('bill-total')).toHaveText('Rp28.000');
   await page.getByRole('tab', { name: /Antrean/ }).click();
-  await expect(page.getByRole('region', { name: 'Antrean Makanan' }).getByText('Nasi Goreng')).toBeVisible();
+  // Pesanan lunas yang belum dimasak tetap di antrean; ambil baris Meja 3.
+  await expect(page.getByRole('region', { name: 'Antrean Makanan' }).locator('.qrow', { hasText: 'Meja 3' })).toContainText('Nasi Goreng');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   await shot(page, '34-ponsel-antrean');

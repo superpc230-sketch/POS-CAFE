@@ -34,3 +34,9 @@ export async function logout(page: Page) {
   await page.getByRole('button', { name: 'Keluar' }).click();
   await expect(page.getByRole('heading', { name: 'Masuk' })).toBeVisible();
 }
+
+/** Masuk lalu tunggu Beranda tampil (sebelum pindah halaman lewat URL). */
+export async function loginHome(page: Page, user: { username: string; password: string; name: string }) {
+  await login(page, user.username, user.password);
+  await expect(page.getByRole('heading', { name: `Halo, ${user.name}` })).toBeVisible();
+}
