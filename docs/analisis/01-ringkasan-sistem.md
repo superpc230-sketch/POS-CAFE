@@ -98,11 +98,20 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | G15 | Stock opname: penghitung **boleh melihat angka stok sistem** saat menghitung (bukan blind count) — TBD 9. |
 | G16 | Yang menyetujui waste, penyesuaian stok, selisih opname, dan pembelian: **Owner saja dulu**; Owner bisa memberi wewenang ke orang tertentu lewat Hak Akses, tanpa batas nominal — TBD 19 (untuk Fase 3). |
 
+### Jawaban Owner sebelum Fase 5 (13 Des 2026)
+| No | Jawaban |
+|---|---|
+| G17 | VPS dan domain (TBD T3): **belum dibeli**; Owner masih mencari penyedia. |
+| G18 | Tempat backup (TBD 18): Owner bertanya soal GitHub dan Google Cloud. GitHub tidak cocok untuk backup database; tidak perlu langganan Google Cloud. Didukung dua pilihan: **Google Drive** akun cafe (gratis 15 GB) atau object storage S3. Pilihan akhir saat VPS dibeli. |
+| G19 | Diskon (TBD T2): **persen atau nominal manual**, per item atau per tagihan. |
+| G20 | Nama dan logo (TBD 1): **The Five** — *Coffee & Resto*; logo monogram TF dengan cangkir, emas di atas cokelat. File asli: `docs/brand/the-five-logo-asli.jpg`. Warna dasar aplikasi tetap #FDEB9E. |
+| G21 | Printer (TBD 16): merek **EPPOS**; model, lebar kertas, dan koneksi belum dicek. |
+
 ## Yang masih TBD (Blueprint §14)
 
 | # | Topik | Menghalangi fase |
 |---|---|---|
-| 1 | Nama cafe, logo, font (warna sudah CONFIRMED) | Fase 1 (header struk, judul aplikasi). Bisa diisi belakangan. |
+| 1 | ~~Nama cafe, logo~~ | **Selesai (G20):** The Five (Coffee & Resto), logo sudah dipasang. Font usulan Plus Jakarta Sans (belum ada keberatan). |
 | 2 | ~~Jumlah/lokasi meja~~ | **Selesai (G6):** diatur sendiri lewat aplikasi. |
 | 3 | Tarif ekstensi karaoke | Fase 5 |
 | 4 | Ambang DP hangus/refund | Fase 5 |
@@ -117,9 +126,9 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | 13 | Akses Akun Saya dari perangkat pribadi | Fase 6 |
 | 14 | Validasi lokasi absensi, toleransi GPS | Fase 6 |
 | 15 | Kebijakan reopen/koreksi transaksi paid | Sementara (G11): tidak bisa diubah sama sekali. |
-| 16 | Printer struk | Sebagian (G5): lebar kertas jadi pengaturan. Merek/koneksi printer masih perlu dicek sebelum fitur cetak Fase 1. |
+| 16 | Printer struk | Sebagian (G5, G21): lebar kertas jadi pengaturan; merek **EPPOS**. Model dan koneksi (Bluetooth/USB) masih perlu dicek, lalu struk diuji di printer asli. |
 | 17 | ~~Cara verifikasi QRIS~~ | **Selesai (G4):** manual oleh kasir. |
-| 18 | ~~Backup~~ | **Selesai (G2).** |
+| 18 | ~~Backup~~ | **Selesai (G2).** Tempat penyimpanan: Google Drive atau S3, dipilih saat VPS dibeli (G18). |
 | 19 | Batas approval Supervisor | Fase 3: **Owner saja (G16)** untuk waste, penyesuaian stok, opname, dan pembelian; Owner bisa memberi wewenang per orang tanpa batas nominal. Fase 4–5 menyusul. |
 | 20 | Takeaway/ojol | Takeaway: **selesai (G9)**. Ojol: belum dibahas. |
 
@@ -128,8 +137,8 @@ TBD yang **tidak** ada di §14 tetapi ditemukan saat analisis:
 | # | Topik | Kenapa penting |
 |---|---|---|
 | T1 | ~~Jenis tablet POS~~ | **Selesai (G5):** Android. |
-| T2 | Diskon/promo | Siapa: **kasir boleh (G8)**. Bentuk (persen/nominal, per item/per tagihan) belum ditentukan; aplikasi akan mendukung keduanya. |
-| T3 | Penyedia VPS dan domain | Owner belum punya (G1). Dibutuhkan sebelum aplikasi bisa dipakai dari internet. |
+| T2 | ~~Diskon/promo~~ | **Selesai:** kasir boleh (G8); bentuk persen atau nominal manual, per item atau per tagihan (G19). |
+| T3 | Penyedia VPS dan domain | Owner belum punya (G1, G17); masih mencari penyedia. Dibutuhkan sebelum aplikasi bisa dipakai dari internet. |
 | T4 | Zona waktu cafe | Dipilih Owner di halaman setup awal (G10). |
 | T5 | ~~Pembulatan uang tunai~~ | **Selesai (G10):** tidak dibulatkan. |
 

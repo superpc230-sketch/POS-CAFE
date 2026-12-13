@@ -131,7 +131,7 @@ select.input { padding-right: var(--space-8); }
 /* ---------- Kerangka aplikasi ---------- */
 .shell { min-height: 100dvh; display: flex; flex-direction: column; }
 .appbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--space-3); min-height: var(--appbar-height); padding: var(--space-2) var(--space-4); padding-top: calc(var(--space-2) + env(safe-area-inset-top)); background: var(--color-background-brand); border-bottom: 1px solid var(--color-border-brand); }
-.brand-mark { width: 38px; height: 38px; border-radius: var(--radius-md); display: grid; place-items: center; background: var(--color-background-surface); border: 1.5px solid var(--color-brand-600); color: var(--color-neutral-900); flex: none; }
+.brand-mark { width: 38px; height: 38px; border-radius: var(--radius-md); display: block; flex: none; }
 .appbar .title { font-weight: var(--font-weight-bold); font-size: var(--font-size-lg); line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .appbar .title small { display: block; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--color-neutral-700); }
 .appbar .spacer { flex: 1; }
@@ -261,8 +261,7 @@ a.list-row:hover, button.list-row:hover { background: var(--color-background-sur
 .auth-card.wide { width: min(100%, 560px); }
 .auth-card .field { max-width: none; }
 .auth-card h1 { margin: 0; }
-.auth-brand { width: 56px; height: 56px; border-radius: var(--radius-lg); display: grid; place-items: center; background: var(--color-background-brand); border: 1.5px solid var(--color-brand-600); }
-.auth-brand svg { width: 30px; height: 30px; }
+.auth-logo { width: 120px; height: 120px; border-radius: var(--radius-lg); display: block; }
 
 /* ---------- Komponen tambahan Fase 1 ---------- */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

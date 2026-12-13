@@ -75,9 +75,13 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+      # Hanya dipakai bila backup disimpan di Google Drive (RESTIC_REPOSITORY=rclone:...).
+      RCLONE_CONFIG: /config/rclone/rclone.conf
     volumes:
       # Cache restic (mempercepat backup) dan repositori lokal opsional untuk uji coba.
       - backup-cache:/root/.cache/restic
+      # Izin akses Google Drive (dibuat sekali dengan `rclone config`, lihat runbook 7.1). Bukan bagian dari repo.
+      - backup-rclone:/config/rclone
       - ${LOCAL_BACKUP_DIR:-backup-local}:/backup-local
     networks: [backend, egress]
 
@@ -86,6 +90,7 @@ volumes:
   caddy-data:
   caddy-config:
   backup-cache:
+  backup-rclone:
   backup-local:
 
 networks:

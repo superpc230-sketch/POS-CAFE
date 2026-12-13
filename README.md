@@ -1,4 +1,4 @@
-# Cafe POS + Mini-ERP
+# The Five POS + Mini-ERP (Cafe POS)
 
 Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mode di satu tablet POS, data utama di VPS.
 

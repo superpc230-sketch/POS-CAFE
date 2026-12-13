@@ -1,4 +1,4 @@
-# Runbook: Memasang dan Merawat Cafe POS
+# Runbook: Memasang dan Merawat The Five POS (Cafe POS)
 
 Panduan langkah demi langkah untuk memasang aplikasi di server (VPS), membuat Owner pertama, mengatur backup, memulihkan data, dan memperbarui aplikasi.
 
@@ -16,7 +16,7 @@ Panduan ini ditulis untuk Owner. Beberapa langkah memakai perintah di terminal s
 4. [Domain dan HTTPS](#4-domain-dan-https)
 5. [Membuat Owner pertama](#5-membuat-owner-pertama)
 6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android) (termasuk 6.6 Stok & pembelian, 6.7 Kas & keuangan)
-7. [Backup harian](#7-backup-harian)
+7. [Backup harian](#7-backup-harian) (termasuk 7.1 Memilih tempat penyimpanan backup)
 8. [Uji restore (aman, tidak menyentuh data asli)](#8-uji-restore-aman-tidak-menyentuh-data-asli)
 9. [Pemulihan penuh saat darurat](#9-pemulihan-penuh-saat-darurat)
 10. [Memperbarui aplikasi](#10-memperbarui-aplikasi)
@@ -55,7 +55,7 @@ File yang mengatur semuanya: `compose.yaml` (susunan layanan) dan `.env` (pengat
 |---|---|
 | **VPS** | Server Linux **Ubuntu 24.04 LTS**. Ukuran awal yang disarankan **(PROPOSED)**: 2 vCPU, 2–4 GB RAM, 40 GB SSD. Pilih lokasi data center **Jakarta** (atau Singapura) agar respons cepat. |
 | **Domain** | Misalnya `namacafe.com`. Aplikasi akan memakai subdomain, misalnya `pos.namacafe.com`. |
-| **Penyimpanan backup di luar VPS** | Object storage yang kompatibel dengan S3 dari penyedia mana pun. Penyedianya keputusan Owner. Yang dibutuhkan: alamat endpoint, nama bucket, access key, dan secret key. |
+| **Penyimpanan backup di luar VPS** | Dua pilihan, lihat **bagian 7.1**: (a) **Google Drive** akun Google cafe yang sudah ada (gratis 15 GB, tanpa langganan Google Cloud), atau (b) object storage yang kompatibel dengan S3 dari penyedia mana pun (butuh alamat endpoint, nama bucket, access key, dan secret key). Pilihan akhir keputusan Owner. |
 | **Password manager** | Untuk menyimpan isi file `.env`, terutama `RESTIC_PASSWORD`. **Tanpa `RESTIC_PASSWORD`, backup tidak bisa dibuka oleh siapa pun.** |
 | **Akses GitHub** | Untuk mengambil kode aplikasi ke VPS (lihat langkah 3.4). |
 
@@ -227,7 +227,7 @@ Langkah berikutnya di aplikasi:
 
 1. Buka **Chrome** di tablet, lalu kunjungi `https://pos.namacafe.com`.
 2. Ketuk menu **⋮** → **Instal aplikasi** (atau **Tambahkan ke layar utama**).
-3. Ikon **Cafe POS** muncul di layar utama dan terbuka layar penuh seperti aplikasi biasa.
+3. Ikon **The Five** (logo TF emas) muncul di layar utama dan terbuka layar penuh seperti aplikasi biasa.
 
 Penting untuk tablet kasir (terutama Tablet POS offline, yang menyimpan transaksi saat internet mati):
 
@@ -256,7 +256,7 @@ Penting untuk tablet kasir (terutama Tablet POS offline, yang menyimpan transaks
 - Tombol **Cetak tagihan** (sebelum bayar) dan **Cetak struk** (sesudah lunas) membuka dialog cetak Android. Pilih printer struk lewat layanan cetak yang disediakan aplikasi printer (dipasang dari Play Store sesuai merek printer).
 - Atur ukuran kertas di dialog cetak sama dengan Pengaturan (58 mm atau 80 mm), margin **tidak ada/none**.
 - Setiap cetak dicatat. Cetak kedua dan seterusnya otomatis bertanda **\*\*\* CETAK ULANG \*\*\***. Cetak ulang struk lama ada di **Riwayat Transaksi**.
-- Model printer belum ditentukan (K6). Setelah printernya ada, tata letak struk akan diuji dan disesuaikan.
+- Merek printer: **EPPOS** (jawaban Owner K6). Untuk mencetak dari tablet Android, pasang aplikasi cetak/print service dari pembuat printer (atau aplikasi print service umum untuk printer thermal ESC/POS) dari Play Store, sambungkan printer (Bluetooth/USB), lalu pilih printer itu di dialog cetak. Model, lebar kertas, dan cara sambung masih perlu dicek; setelah itu tata letak struk diuji di printer aslinya.
 
 ### 6.4 Aturan harian di layar kasir
 
@@ -408,6 +408,64 @@ docker compose run --rm backup backup.sh manual
 
 Kehilangan data maksimal dengan backup harian adalah **24 jam** (keputusan Owner). Karena itu, backup juga otomatis dibuat **sebelum setiap update** (bagian 10).
 
+### 7.1 Memilih tempat penyimpanan backup
+
+Backup **harus** disimpan di luar VPS: jika VPS rusak atau hilang, backup di dalam VPS ikut hilang. Isi backup selalu **dienkripsi** dengan `RESTIC_PASSWORD` sebelum dikirim, jadi penyedia penyimpanan tidak bisa membaca data cafe.
+
+| Pilihan | Biaya | Cocok untuk |
+|---|---|---|
+| **Google Drive** (akun Google cafe) | Gratis sampai 15 GB (kuota dibagi dengan Gmail dan Google Photos akun itu). **Tidak perlu** langganan Google Cloud. | Paling mudah dimulai bila cafe sudah punya akun Google. Sebaiknya akun Google khusus cafe, bukan akun pribadi. |
+| **Object storage S3-compatible** (mis. Cloudflare R2, Backblaze B2, Wasabi, atau layanan sejenis dari penyedia VPS) | Ada paket gratis/murah; cek syarat dan harga terbaru saat mendaftar. | Lebih tahan untuk jangka panjang dan data besar. |
+
+**Kenapa tidak GitHub?** GitHub dibuat untuk menyimpan kode, bukan backup database: batas ukuran file 100 MB, ukuran repositori dianjurkan kecil, dan backup lama tidak bisa benar-benar dihapus dari riwayatnya. Alat backup yang dipakai (restic) juga tidak mendukung GitHub.
+
+#### Pilihan A: Google Drive
+
+Dikerjakan sekali di VPS. Siapkan juga komputer/laptop yang punya browser (untuk login Google).
+
+1. Di laptop, unduh **rclone** dari situs resminya (rclone.org → Downloads), lalu ekstrak.
+2. Di VPS, jalankan:
+
+   ```bash
+   docker compose run --rm backup rclone config
+   ```
+
+3. Jawab pertanyaannya:
+   - `n` (New remote), nama: **`gdrive`**
+   - Storage: pilih **Google Drive** (`drive`)
+   - `client_id` dan `client_secret`: kosongkan (tekan Enter)
+   - Scope: pilih **`drive.file`** (rclone hanya bisa melihat file yang ia buat sendiri, bukan seluruh isi Drive)
+   - `service_account_file`: kosongkan; *Edit advanced config*: `n`
+   - *Use web browser to automatically authenticate?*: **`n`** (VPS tidak punya browser)
+   - Layar menampilkan perintah `rclone authorize "drive" "…"`. Jalankan perintah itu **di laptop** (dari folder rclone tadi), login dengan akun Google cafe, izinkan, lalu salin token yang muncul dan tempel ke VPS.
+   - *Configure this as a Shared Drive?*: `n`, lalu `y` untuk menyimpan, `q` untuk keluar.
+4. Di file `.env`, isi:
+
+   ```
+   RESTIC_REPOSITORY=rclone:gdrive:backup-pos-cafe
+   ```
+
+   Kosongkan `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`.
+5. Jalankan ulang layanan backup dan buat backup pertama:
+
+   ```bash
+   docker compose up -d backup
+   ```
+
+   ```bash
+   docker compose run --rm backup backup.sh manual
+   ```
+
+6. Cek: di Google Drive muncul folder **backup-pos-cafe** (isinya file acak terenkripsi, itu normal). Lalu jalankan uji restore (bagian 8).
+
+Izin akses Google Drive tersimpan di volume Docker `backup-rclone`, bukan di repositori kode. Jika VPS hilang, cukup ulangi langkah 2–3 di VPS baru; yang **wajib** tetap sama hanyalah `RESTIC_PASSWORD`. Jika kuota 15 GB hampir penuh, Google akan mengirim email peringatan: kosongkan ruang atau pindah ke pilihan B.
+
+#### Pilihan B: Object storage S3-compatible
+
+1. Daftar di penyedia, buat **bucket** baru (private), lalu buat **access key** khusus untuk bucket itu.
+2. Di file `.env`, isi `RESTIC_REPOSITORY=s3:https://ALAMAT-ENDPOINT/NAMA-BUCKET/pos-cafe`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, dan `AWS_DEFAULT_REGION` (jika penyedia memintanya).
+3. Lanjutkan seperti langkah 5–6 pilihan A.
+
 ---
 
 ## 8. Uji restore (aman, tidak menyentuh data asli)
@@ -460,6 +518,7 @@ Gunakan **hanya** jika database rusak atau VPS hilang. Pemulihan mengganti **sel
 
 1. Siapkan VPS baru: ikuti bagian **3.1 sampai 3.4**.
 2. Pulihkan file `.env` dari password manager Owner (`RESTIC_PASSWORD` dan data penyimpanan backup harus sama persis).
+   Jika backup disimpan di Google Drive, sebelum langkah 3 jalankan dulu langkah 2–3 bagian **7.1 pilihan A** (login ulang ke akun Google cafe).
 3. Nyalakan database dan layanan backup saja:
 
    ```bash

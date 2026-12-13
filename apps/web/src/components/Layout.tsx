@@ -61,9 +61,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <button type="button" className="btn btn-ghost icon-btn menu-btn" aria-label="Buka menu" aria-expanded={menuOpen} aria-controls="sidenav" onClick={() => setMenuOpen((v) => !v)}>
           <Icon name={menuOpen ? 'close' : 'menu'} />
         </button>
-        <div className="brand-mark" aria-hidden>
-          <Icon name="cup" />
-        </div>
+        <img className="brand-mark" src="/brand/mark.png" alt="" width={38} height={38} />
         <div className="title">
           {me.outlet.name}
           <small>Zona waktu {tzLabel(me.outlet.timezone)}</small>

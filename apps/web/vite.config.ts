@@ -12,17 +12,17 @@ export default defineConfig({
       registerType: 'prompt',
       // Pendaftaran service worker lewat kode aplikasi (lolos CSP script-src 'self').
       injectRegister: null,
-      includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
+      includeAssets: ['icons/favicon-48.png', 'icons/apple-touch-icon.png'],
       manifest: {
-        name: 'Cafe POS',
-        short_name: 'Cafe POS',
-        description: 'Kasir dan administrasi cafe',
+        name: 'The Five POS',
+        short_name: 'The Five',
+        description: 'Kasir dan administrasi The Five Coffee & Resto',
         lang: 'id',
         start_url: '/',
         scope: '/',
         display: 'standalone',
         orientation: 'any',
-        background_color: '#FEF9F4',
+        background_color: '#2B190F',
         theme_color: '#FDEB9E',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },

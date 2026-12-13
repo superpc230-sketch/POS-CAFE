@@ -1,10 +1,13 @@
 # 08 — Keputusan yang Dibutuhkan dari Owner
 
-> **Status 13 Des 2026:** Owner sudah menjawab K1–K12. Ringkasan jawaban ada di [01-ringkasan-sistem](01-ringkasan-sistem.md) §Jawaban Owner (G1–G12). Yang masih terbuka:
-> - K2: membeli VPS (data center Jakarta/Singapura) dan domain. Dibutuhkan sebelum aplikasi bisa dipakai dari internet.
-> - K6: cek merek/model dan koneksi printer (Bluetooth/USB) sebelum fitur cetak struk di Fase 1.
-> - K9: bentuk diskon (persen/nominal, per item/per tagihan). Aplikasi akan mendukung keduanya.
-> - K13: nama cafe dan logo.
+> **Status 13 Des 2026:** Owner sudah menjawab K1–K12. Ringkasan jawaban ada di [01-ringkasan-sistem](01-ringkasan-sistem.md) §Jawaban Owner (G1–G12).
+>
+> **Jawaban tambahan (sebelum Fase 5, lihat G17–G21 di dokumen 01):**
+> - K2 VPS & domain: **belum**, Owner masih mencari penyedia dan belum membeli domain. Tetap dibutuhkan sebelum aplikasi bisa dipakai dari internet.
+> - Tempat backup: Owner bertanya apakah bisa GitHub atau harus langganan Google Cloud. Jawaban: GitHub tidak cocok; **tidak perlu** langganan Google Cloud. Aplikasi sekarang mendukung **Google Drive** (gratis 15 GB) selain object storage S3. Pilihan akhir saat VPS dibeli ([runbook](../runbook.md) §7.1).
+> - K6 printer: merek **EPPOS**. Model, lebar kertas (58/80 mm), dan cara sambung (Bluetooth/USB) masih perlu dicek.
+> - K9 diskon: **persen atau nominal yang diketik manual**. Sudah tersedia sejak Fase 1, bisa per item atau per tagihan.
+> - K13 brand: nama **The Five** (Coffee & Resto), logo TF emas di atas cokelat. Sudah dipasang sebagai ikon aplikasi, tanda di bilah atas, dan logo halaman masuk. Font usulan tetap Plus Jakarta Sans.
 
 Sesuai blueprint §18 no. 8, hanya keputusan yang **menghalangi Fase 0 dan Fase 1** yang ditanyakan sekarang. TBD lain menunggu fasenya.
 
@@ -179,4 +182,4 @@ Sudah disiapkan tetapi **belum dipakai** sampai fasenya: aturan jurnal DP bookin
 
 ---
 
-Masih terbuka dari daftar sebelumnya: **K2** VPS & domain, penyedia penyimpanan backup, **K6** model printer, **K9** bentuk diskon/promo, **K13** nama & logo cafe untuk struk, server staging.
+Masih terbuka dari daftar sebelumnya: **K2** VPS & domain, pilihan akhir tempat backup (Google Drive atau S3, [runbook](../runbook.md) §7.1), **K6** model/lebar kertas/cara sambung printer EPPOS, server staging. K9 dan K13 sudah dijawab (G19, G20).
