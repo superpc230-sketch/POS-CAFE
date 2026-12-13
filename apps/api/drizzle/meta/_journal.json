@@ -50,6 +50,20 @@
       "when": 1797160849588,
       "tag": "0006_bill_prefix_required",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797175476338,
+      "tag": "0007_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797175478927,
+      "tag": "0008_inventory_guards",
+      "breakpoints": true
     }
   ]
 }

@@ -170,7 +170,8 @@ export const posOrderRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
     const input = parse(orderBatchSchema, req.body);
     const r = await run(req, (tx, a) => ops.sendBatch(tx, a, req.params.id, { id: input.id, items: input.items }));
     if (r.created) reply.status(201);
-    return detail(req, req.params.id);
+    const d = await detail(req, req.params.id);
+    return r.stockWarnings?.length ? { ...d, stockWarnings: r.stockWarnings } : d;
   });
 
   /** Pindah meja: sesi, tagihan, dan riwayat ikut pindah (§4.1). */

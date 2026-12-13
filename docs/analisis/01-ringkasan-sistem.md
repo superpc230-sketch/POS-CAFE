@@ -90,6 +90,14 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | G11 | Transaksi yang sudah lunas **tidak bisa diubah** (kebijakan sementara sampai TBD 15 diputuskan). |
 | G12 | Stack teknologi: Owner bertanya soal latensi dan error; penjelasan di [02-usulan-stack](02-usulan-stack.md) §Latensi dan error. |
 
+### Jawaban Owner untuk Fase 3 (stok & pembelian)
+| # | Keputusan |
+|---|---|
+| G13 | Modal (harga pokok) bahan dihitung dengan **rata-rata bergerak** (moving average) — TBD 7. |
+| G14 | Harga pembelian: **Opsi B** — karyawan mengisi barang, jumlah, dan foto nota; **nominal diisi/dicek Owner** atau orang yang diberi izin — TBD 8. |
+| G15 | Stock opname: penghitung **boleh melihat angka stok sistem** saat menghitung (bukan blind count) — TBD 9. |
+| G16 | Yang menyetujui waste, penyesuaian stok, selisih opname, dan pembelian: **Owner saja dulu**; Owner bisa memberi wewenang ke orang tertentu lewat Hak Akses, tanpa batas nominal — TBD 19 (untuk Fase 3). |
+
 ## Yang masih TBD (Blueprint §14)
 
 | # | Topik | Menghalangi fase |
@@ -99,10 +107,10 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | 3 | Tarif ekstensi karaoke | Fase 5 |
 | 4 | Ambang DP hangus/refund | Fase 5 |
 | 5 | ~~PBJT/PB1~~ | **Selesai (G3):** opsional, bawaan nonaktif, persen bisa diubah. Sisa TBD: apakah pajak dihitung sebelum/sesudah diskon (diputuskan saat pajak diaktifkan). |
-| 6 | Menu, harga, BOM, satuan | Menu & harga: **selesai (G7)**, diinput manual. BOM: Fase 3. |
-| 7 | Metode valuasi stok | Fase 3–4 |
-| 8 | Opsi input harga pembelian A/B | Fase 3 (data model mendukung keduanya) |
-| 9 | Metode stock opname | Fase 3 |
+| 6 | Menu, harga, BOM, satuan | Menu & harga: **selesai (G7)**, diinput manual. BOM & satuan: diinput Owner di aplikasi (Fase 3). |
+| 7 | ~~Metode valuasi stok~~ | **Selesai (G13):** rata-rata bergerak (moving average). |
+| 8 | ~~Opsi input harga pembelian A/B~~ | **Selesai (G14):** Opsi B — karyawan mengisi barang, jumlah, foto nota; nominal diisi/dicek Owner atau orang yang diberi izin. Data model tetap mendukung keduanya. |
+| 9 | ~~Metode stock opname~~ | **Selesai (G15):** penghitung **boleh melihat** stok sistem (bukan blind count); selisih disetujui Owner. |
 | 10 | Rentang telat dan potongan | Fase 6 |
 | 11 | Aturan lembur | Fase 6 |
 | 12 | Jadwal kerja, tanggal gajian | Fase 6 |
@@ -112,7 +120,7 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | 16 | Printer struk | Sebagian (G5): lebar kertas jadi pengaturan. Merek/koneksi printer masih perlu dicek sebelum fitur cetak Fase 1. |
 | 17 | ~~Cara verifikasi QRIS~~ | **Selesai (G4):** manual oleh kasir. |
 | 18 | ~~Backup~~ | **Selesai (G2).** |
-| 19 | Batas approval Supervisor | Fase 3–5 |
+| 19 | Batas approval Supervisor | Fase 3: **Owner saja (G16)** untuk waste, penyesuaian stok, opname, dan pembelian; Owner bisa memberi wewenang per orang tanpa batas nominal. Fase 4–5 menyusul. |
 | 20 | Takeaway/ojol | Takeaway: **selesai (G9)**. Ojol: belum dibahas. |
 
 TBD yang **tidak** ada di §14 tetapi ditemukan saat analisis:

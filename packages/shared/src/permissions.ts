@@ -58,7 +58,8 @@ export const PERMISSIONS = [
   { code: 'inventory.receive', module: 'inventory', label: 'Catat barang datang', phase: 3, defaultRoles: ALL },
   { code: 'inventory.waste.report', module: 'inventory', label: 'Laporkan waste / konsumsi internal', phase: 3, defaultRoles: ALL },
   { code: 'inventory.cost.view', module: 'inventory', label: 'Lihat harga beli, master cost, HPP', phase: 3, defaultRoles: [] },
-  { code: 'inventory.receipt.amount.enter', module: 'inventory', label: 'Isi nominal nota pembelian (tanpa melihat riwayat harga)', phase: 3, defaultRoles: ['SUPERVISOR'] },
+  // Keputusan Owner G14 (Opsi B): nominal final nota diisi/divalidasi Owner atau orang yang diberi izin ini.
+  { code: 'inventory.receipt.amount.enter', module: 'inventory', label: 'Isi & validasi nominal nota pembelian (tanpa melihat modal rata-rata/HPP)', phase: 3, defaultRoles: [] },
   { code: 'inventory.opname.count', module: 'inventory', label: 'Hitung fisik stock opname', phase: 3, defaultRoles: ['SUPERVISOR', 'STOK'] },
   { code: 'purchase.request', module: 'inventory', label: 'Tambah shopping list dan ajukan pembelian', phase: 3, defaultRoles: ALL },
 

@@ -6,3 +6,5 @@ export * from './pos';
 export * from './pos-types';
 export * from './pos-events';
 export * from './pos-local';
+export * from './inventory';
+export * from './inventory-types';

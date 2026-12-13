@@ -78,6 +78,15 @@ Usulan awal untuk disetujui atau diubah:
 
 ---
 
+## Untuk Fase 3 (stok & pembelian) — sudah dijawab Owner
+
+| No | Pertanyaan | Jawaban Owner |
+|---|---|---|
+| K14 | Siapa yang mengisi nominal nota pembelian (TBD 8)? | **Opsi B:** karyawan mengisi barang, jumlah, foto nota; nominal diisi/dicek Owner atau orang yang diberi izin (G14) |
+| K15 | Cara menghitung modal bahan (TBD 7)? | **Rata-rata bergerak** (G13) |
+| K16 | Stock opname: penghitung boleh melihat stok sistem (TBD 9)? | **Boleh** (G15) |
+| K17 | Siapa yang menyetujui waste, penyesuaian, opname, pembelian (TBD 19)? | **Owner saja dulu**, wewenang bisa diberikan per orang tanpa batas nominal (G16) |
+
 ## Keputusan sementara di Fase 1 (PROPOSED) — mohon dicek Owner
 
 Hal-hal di bawah **belum ditentukan blueprint/Owner**, jadi saya pakai usulan yang aman dan **mudah diubah**. Tidak ada tarif, harga, gaji, atau batas approval yang dikarang.

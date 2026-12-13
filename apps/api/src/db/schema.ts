@@ -3,6 +3,7 @@
  * - Fase 0 (inti: outlet, akun, akses, sesi, perangkat, audit, pengaturan): docs/analisis/04-erd-database.md §1.
  * - Fase 1 (POS: meja, menu, tagihan, pesanan, pembayaran, Quick Switch PIN): §2 di dokumen yang sama.
  * - Fase 2 (Tablet POS offline: kunci perangkat, event sinkron): §3 di dokumen yang sama.
+ * - Fase 3 (inventaris, resep, waste, belanja, opname, foto): §5 di dokumen yang sama.
  *
  * Aturan:
  * - ID = UUIDv7 dibuat di aplikasi.
@@ -11,14 +12,17 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   bigserial,
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -444,6 +448,8 @@ export const orderItems = pgTable(
     isDone: boolean('is_done').notNull().default(false),
     doneAt: ts('done_at'),
     doneBy: uuid('done_by').references(() => users.id),
+    /** Resep (BOM) yang dipakai memotong stok saat dikirim; null = menu tanpa resep disetujui (Fase 3). */
+    recipeVersionId: uuid('recipe_version_id').references((): AnyPgColumn => recipeVersions.id),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
@@ -645,5 +651,395 @@ export const posSyncEvents = pgTable(
     index('pos_sync_events_open_idx').on(t.outletId, t.status).where(sql`${t.status} in ('CONFLICT','HELD','REJECTED')`),
     check('pos_sync_events_status_check', sql`${t.status} in ('APPLIED','CONFLICT','HELD','REJECTED','DISCARDED')`),
     check('pos_sync_events_resolution_check', sql`${t.resolution} is null or ${t.resolution} in ('RETRIED','FORCED','DISCARDED')`),
+  ],
+);
+
+// =============================================================================================
+// Fase 3 — Inventaris & pembelian (Blueprint §7, §8; keputusan Owner G13–G16)
+// Jumlah = numeric(14,3) satuan dasar; nilai persediaan = numeric(18,2); modal rata-rata = numeric(18,6).
+// Kolom biaya tidak pernah dikirim ke pengguna tanpa izin `inventory.cost.view`.
+// =============================================================================================
+
+const qty = (name: string) => numeric(name, { precision: 14, scale: 3 });
+const stockValue = (name: string) => numeric(name, { precision: 18, scale: 2 });
+const unitCost = (name: string) => numeric(name, { precision: 18, scale: 6 });
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
+
+/** Foto nota & foto waste. Disimpan di database agar ikut backup harian (pg_dump). */
+export const files = pgTable(
+  'files',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    purpose: text('purpose', { enum: ['RECEIPT_PHOTO', 'WASTE_PHOTO'] }).notNull(),
+    mime: text('mime').notNull(),
+    size: integer('size').notNull(),
+    sha256: text('sha256').notNull(),
+    data: bytea('data').notNull(),
+    uploadedBy: uuid('uploaded_by').notNull().references(() => users.id),
+    uploadedAt: ts('uploaded_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('files_uploader_idx').on(t.uploadedBy, t.uploadedAt),
+    check('files_purpose_check', sql`${t.purpose} in ('RECEIPT_PHOTO','WASTE_PHOTO')`),
+    check('files_size_check', sql`${t.size} > 0 and ${t.size} <= 2097152`),
+  ],
+);
+
+export const stockItems = pgTable(
+  'stock_items',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    name: text('name').notNull(),
+    category: text('category').notNull(),
+    baseUnit: text('base_unit').notNull(),
+    status: text('status', { enum: ['NEEDS_OWNER_SETUP', 'ACTIVE', 'INACTIVE'] }).notNull().default('NEEDS_OWNER_SETUP'),
+    minStock: qty('min_stock'),
+    qtyOnHand: qty('qty_on_hand').notNull().default('0'),
+    stockValue: stockValue('stock_value').notNull().default('0'),
+    avgCost: unitCost('avg_cost').notNull().default('0'),
+    temporarilyUnavailable: boolean('temporarily_unavailable').notNull().default(false),
+    unavailableNote: text('unavailable_note'),
+    unavailableBy: uuid('unavailable_by').references(() => users.id),
+    unavailableAt: ts('unavailable_at'),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    setupBy: uuid('setup_by').references(() => users.id),
+    setupAt: ts('setup_at'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('stock_items_name_uq').on(t.outletId, sql`lower(${t.name})`),
+    index('stock_items_status_idx').on(t.outletId, t.status),
+    check('stock_items_status_check', sql`${t.status} in ('NEEDS_OWNER_SETUP','ACTIVE','INACTIVE')`),
+    check('stock_items_min_check', sql`${t.minStock} is null or ${t.minStock} >= 0`),
+    check('stock_items_avg_check', sql`${t.avgCost} >= 0`),
+  ],
+);
+
+/** Satuan tambahan per item (kg, pack 20 × 200 g, botol 1 L, …). Tidak dihapus; dinonaktifkan. */
+export const stockItemUnits = pgTable(
+  'stock_item_units',
+  {
+    id: uuid('id').primaryKey(),
+    stockItemId: uuid('stock_item_id').notNull().references(() => stockItems.id),
+    name: text('name').notNull(),
+    factorToBase: qty('factor_to_base').notNull(),
+    variableWeight: boolean('variable_weight').notNull().default(false),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('stock_item_units_name_uq').on(t.stockItemId, sql`lower(${t.name})`).where(sql`${t.isActive}`),
+    check('stock_item_units_factor_check', sql`${t.factorToBase} > 0`),
+  ],
+);
+
+/**
+ * Buku stok: satu baris per perubahan. Hanya boleh ditambah (dijaga trigger migrasi 0008).
+ * UNIQUE (ref_type, ref_id, stock_item_id, kind) → aksi yang diulang tidak membuat mutasi ganda.
+ */
+export const stockMovements = pgTable(
+  'stock_movements',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    stockItemId: uuid('stock_item_id').notNull().references(() => stockItems.id),
+    kind: text('kind', { enum: ['RECEIPT', 'SALE', 'WASTE', 'INTERNAL_USE', 'ADJUSTMENT', 'OPNAME', 'COST_ADJUSTMENT'] }).notNull(),
+    qtyDelta: qty('qty_delta').notNull(),
+    qtyAfter: qty('qty_after').notNull(),
+    valueDelta: stockValue('value_delta').notNull(),
+    valueAfter: stockValue('value_after').notNull(),
+    /** Koreksi HPP langsung (porsi nominal nota untuk barang yang sudah terpakai). */
+    variance: stockValue('variance').notNull().default('0'),
+    unitCost: unitCost('unit_cost').notNull(),
+    avgAfter: unitCost('avg_after').notNull(),
+    refType: text('ref_type').notNull(),
+    refId: uuid('ref_id').notNull(),
+    reason: text('reason'),
+    actorUserId: uuid('actor_user_id').references(() => users.id),
+    at: ts('at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('stock_movements_ref_uq').on(t.refType, t.refId, t.stockItemId, t.kind),
+    index('stock_movements_item_idx').on(t.stockItemId, t.at),
+    index('stock_movements_outlet_kind_idx').on(t.outletId, t.kind, t.at),
+    check(
+      'stock_movements_kind_check',
+      sql`${t.kind} in ('RECEIPT','SALE','WASTE','INTERNAL_USE','ADJUSTMENT','OPNAME','COST_ADJUSTMENT')`,
+    ),
+  ],
+);
+
+/** Versi resep (BOM) per menu. Hanya satu DISETUJUI dan satu DRAFT per menu. */
+export const recipeVersions = pgTable(
+  'recipe_versions',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    menuItemId: uuid('menu_item_id').notNull().references(() => menuItems.id),
+    versionNo: integer('version_no').notNull(),
+    status: text('status', { enum: ['DRAFT', 'APPROVED', 'RETIRED'] }).notNull().default('DRAFT'),
+    note: text('note'),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    approvedAt: ts('approved_at'),
+    /** HPP resep saat disetujui (snapshot). */
+    costAtApproval: stockValue('cost_at_approval'),
+    retiredAt: ts('retired_at'),
+  },
+  (t) => [
+    uniqueIndex('recipe_versions_no_uq').on(t.menuItemId, t.versionNo),
+    uniqueIndex('recipe_versions_approved_uq').on(t.menuItemId).where(sql`${t.status} = 'APPROVED'`),
+    uniqueIndex('recipe_versions_draft_uq').on(t.menuItemId).where(sql`${t.status} = 'DRAFT'`),
+    check('recipe_versions_status_check', sql`${t.status} in ('DRAFT','APPROVED','RETIRED')`),
+  ],
+);
+
+export const recipeLines = pgTable(
+  'recipe_lines',
+  {
+    id: uuid('id').primaryKey(),
+    recipeVersionId: uuid('recipe_version_id').notNull().references(() => recipeVersions.id),
+    lineNo: integer('line_no').notNull(),
+    stockItemId: uuid('stock_item_id').notNull().references(() => stockItems.id),
+    unitId: uuid('unit_id').references(() => stockItemUnits.id),
+    unitName: text('unit_name').notNull(),
+    qty: qty('qty').notNull(),
+    qtyBase: qty('qty_base').notNull(),
+  },
+  (t) => [
+    uniqueIndex('recipe_lines_item_uq').on(t.recipeVersionId, t.stockItemId),
+    index('recipe_lines_stock_idx').on(t.stockItemId),
+    check('recipe_lines_qty_check', sql`${t.qty} > 0 and ${t.qtyBase} > 0`),
+  ],
+);
+
+export const wasteReports = pgTable(
+  'waste_reports',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    /** Kunci anti-dobel dari perangkat. */
+    clientId: uuid('client_id').notNull(),
+    stockItemId: uuid('stock_item_id').notNull().references(() => stockItems.id),
+    unitId: uuid('unit_id').references(() => stockItemUnits.id),
+    unitName: text('unit_name').notNull(),
+    qty: qty('qty').notNull(),
+    qtyBase: qty('qty_base').notNull(),
+    category: text('category').notNull(),
+    classification: text('classification', { enum: ['LOSS', 'INTERNAL_USE'] }).notNull(),
+    note: text('note'),
+    photoFileId: uuid('photo_file_id').references(() => files.id),
+    markUnavailable: boolean('mark_unavailable').notNull().default(false),
+    status: text('status', { enum: ['PENDING_APPROVAL', 'APPROVED', 'REJECTED'] }).notNull().default('PENDING_APPROVAL'),
+    reportedBy: uuid('reported_by').notNull().references(() => users.id),
+    reportedAt: ts('reported_at').notNull().defaultNow(),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: ts('decided_at'),
+    decisionNote: text('decision_note'),
+  },
+  (t) => [
+    uniqueIndex('waste_reports_client_uq').on(t.outletId, t.clientId),
+    index('waste_reports_status_idx').on(t.outletId, t.status, t.reportedAt),
+    check(
+      'waste_reports_category_check',
+      sql`${t.category} in ('KEDALUWARSA','RUSAK','TUMPAH','GAGAL_PRODUKSI','MAKAN_KARYAWAN','SAMPEL_PROMO','PEMAKAIAN_INTERNAL','LAINNYA')`,
+    ),
+    check('waste_reports_class_check', sql`${t.classification} in ('LOSS','INTERNAL_USE')`),
+    check('waste_reports_status_check', sql`${t.status} in ('PENDING_APPROVAL','APPROVED','REJECTED')`),
+    check('waste_reports_qty_check', sql`${t.qty} > 0 and ${t.qtyBase} > 0`),
+  ],
+);
+
+/** Nomor dokumen harian (mis. PB-261213-01 untuk pengajuan pembelian). */
+export const docCounters = pgTable(
+  'doc_counters',
+  {
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    kind: text('kind').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    lastNo: integer('last_no').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.outletId, t.kind, t.day] })],
+);
+
+export const purchaseRequests = pgTable(
+  'purchase_requests',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    requestNo: text('request_no').notNull(),
+    status: text('status', { enum: ['PENDING', 'APPROVED', 'REJECTED', 'RECEIVED', 'CANCELLED'] }).notNull().default('PENDING'),
+    note: text('note'),
+    requestedBy: uuid('requested_by').notNull().references(() => users.id),
+    requestedAt: ts('requested_at').notNull().defaultNow(),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: ts('decided_at'),
+    decisionNote: text('decision_note'),
+    closedBy: uuid('closed_by').references(() => users.id),
+    closedAt: ts('closed_at'),
+  },
+  (t) => [
+    uniqueIndex('purchase_requests_no_uq').on(t.outletId, t.requestNo),
+    index('purchase_requests_status_idx').on(t.outletId, t.status, t.requestedAt),
+    check('purchase_requests_status_check', sql`${t.status} in ('PENDING','APPROVED','REJECTED','RECEIVED','CANCELLED')`),
+  ],
+);
+
+export const shoppingListItems = pgTable(
+  'shopping_list_items',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    stockItemId: uuid('stock_item_id').references(() => stockItems.id),
+    name: text('name').notNull(),
+    qty: qty('qty'),
+    unit: text('unit'),
+    note: text('note'),
+    source: text('source', { enum: ['AUTO_MIN_STOCK', 'MANUAL'] }).notNull(),
+    status: text('status', { enum: ['OPEN', 'REQUESTED', 'DONE', 'CANCELLED'] }).notNull().default('OPEN'),
+    /** null = ditambahkan otomatis oleh sistem (stok di bawah minimum). */
+    addedBy: uuid('added_by').references(() => users.id),
+    addedAt: ts('added_at').notNull().defaultNow(),
+    purchaseRequestId: uuid('purchase_request_id').references(() => purchaseRequests.id),
+    closedBy: uuid('closed_by').references(() => users.id),
+    closedAt: ts('closed_at'),
+  },
+  (t) => [
+    uniqueIndex('shopping_list_items_open_uq')
+      .on(t.stockItemId)
+      .where(sql`${t.stockItemId} is not null and ${t.status} in ('OPEN','REQUESTED')`),
+    index('shopping_list_items_status_idx').on(t.outletId, t.status),
+    check('shopping_list_items_source_check', sql`${t.source} in ('AUTO_MIN_STOCK','MANUAL')`),
+    check('shopping_list_items_status_check', sql`${t.status} in ('OPEN','REQUESTED','DONE','CANCELLED')`),
+    check('shopping_list_items_qty_check', sql`${t.qty} is null or ${t.qty} > 0`),
+  ],
+);
+
+export const purchaseRequestLines = pgTable(
+  'purchase_request_lines',
+  {
+    id: uuid('id').primaryKey(),
+    purchaseRequestId: uuid('purchase_request_id').notNull().references(() => purchaseRequests.id),
+    lineNo: integer('line_no').notNull(),
+    shoppingItemId: uuid('shopping_item_id').references(() => shoppingListItems.id),
+    stockItemId: uuid('stock_item_id').references(() => stockItems.id),
+    name: text('name').notNull(),
+    qty: qty('qty'),
+    unit: text('unit'),
+  },
+  (t) => [index('purchase_request_lines_req_idx').on(t.purchaseRequestId, t.lineNo)],
+);
+
+export const goodsReceipts = pgTable(
+  'goods_receipts',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    clientId: uuid('client_id').notNull(),
+    purchaseRequestId: uuid('purchase_request_id').references(() => purchaseRequests.id),
+    supplierName: text('supplier_name'),
+    note: text('note'),
+    photoFileId: uuid('photo_file_id').references(() => files.id),
+    receivedBy: uuid('received_by').notNull().references(() => users.id),
+    receivedAt: ts('received_at').notNull().defaultNow(),
+    /** Opsi B (G14): PENDING sampai Owner/akun berizin mengisi nominal final. */
+    amountStatus: text('amount_status', { enum: ['PENDING', 'FINAL'] }).notNull().default('PENDING'),
+    paidFrom: text('paid_from'),
+    amountEnteredBy: uuid('amount_entered_by').references(() => users.id),
+    amountEnteredAt: ts('amount_entered_at'),
+  },
+  (t) => [
+    uniqueIndex('goods_receipts_client_uq').on(t.outletId, t.clientId),
+    index('goods_receipts_received_idx').on(t.outletId, t.receivedAt),
+    index('goods_receipts_pending_idx').on(t.outletId).where(sql`${t.amountStatus} = 'PENDING'`),
+    check('goods_receipts_amount_status_check', sql`${t.amountStatus} in ('PENDING','FINAL')`),
+  ],
+);
+
+export const goodsReceiptLines = pgTable(
+  'goods_receipt_lines',
+  {
+    id: uuid('id').primaryKey(),
+    goodsReceiptId: uuid('goods_receipt_id').notNull().references(() => goodsReceipts.id),
+    lineNo: integer('line_no').notNull(),
+    stockItemId: uuid('stock_item_id').notNull().references(() => stockItems.id),
+    unitId: uuid('unit_id').references(() => stockItemUnits.id),
+    unitName: text('unit_name').notNull(),
+    factorToBase: qty('factor_to_base').notNull(),
+    qty: qty('qty').notNull(),
+    qtyBase: qty('qty_base').notNull(),
+    /** Nominal final rupiah (Opsi B). null = belum diisi. */
+    amountFinal: money('amount_final'),
+    /** Nilai yang sudah dibukukan ke persediaan + koreksi HPP untuk baris ini (sementara lalu final). */
+    bookedValue: stockValue('booked_value').notNull(),
+  },
+  (t) => [
+    index('goods_receipt_lines_receipt_idx').on(t.goodsReceiptId, t.lineNo),
+    index('goods_receipt_lines_stock_idx').on(t.stockItemId),
+    check('goods_receipt_lines_qty_check', sql`${t.qty} > 0 and ${t.qtyBase} > 0`),
+    check('goods_receipt_lines_amount_check', sql`${t.amountFinal} is null or ${t.amountFinal} >= 0`),
+  ],
+);
+
+/** Riwayat pengisian/koreksi nominal nota (siapa, kapan, dari berapa ke berapa, alasan). */
+export const goodsReceiptAmountLog = pgTable(
+  'goods_receipt_amount_log',
+  {
+    id: uuid('id').primaryKey(),
+    goodsReceiptId: uuid('goods_receipt_id').notNull().references(() => goodsReceipts.id),
+    lineId: uuid('line_id').notNull().references(() => goodsReceiptLines.id),
+    previousAmount: money('previous_amount'),
+    amount: money('amount').notNull(),
+    paidFrom: text('paid_from').notNull(),
+    reason: text('reason'),
+    enteredBy: uuid('entered_by').notNull().references(() => users.id),
+    enteredAt: ts('entered_at').notNull().defaultNow(),
+  },
+  (t) => [index('goods_receipt_amount_log_receipt_idx').on(t.goodsReceiptId, t.enteredAt)],
+);
+
+export const stockOpnames = pgTable(
+  'stock_opnames',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    status: text('status', { enum: ['COUNTING', 'SUBMITTED', 'APPROVED', 'REJECTED', 'CANCELLED'] }).notNull().default('COUNTING'),
+    note: text('note'),
+    startedBy: uuid('started_by').notNull().references(() => users.id),
+    startedAt: ts('started_at').notNull().defaultNow(),
+    submittedBy: uuid('submitted_by').references(() => users.id),
+    submittedAt: ts('submitted_at'),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedAt: ts('decided_at'),
+    decisionNote: text('decision_note'),
+  },
+  (t) => [
+    uniqueIndex('stock_opnames_active_uq').on(t.outletId).where(sql`${t.status} in ('COUNTING','SUBMITTED')`),
+    index('stock_opnames_started_idx').on(t.outletId, t.startedAt),
+    check('stock_opnames_status_check', sql`${t.status} in ('COUNTING','SUBMITTED','APPROVED','REJECTED','CANCELLED')`),
+  ],
+);
+
+export const stockOpnameLines = pgTable(
+  'stock_opname_lines',
+  {
+    id: uuid('id').primaryKey(),
+    opnameId: uuid('opname_id').notNull().references(() => stockOpnames.id),
+    stockItemId: uuid('stock_item_id').notNull().references(() => stockItems.id),
+    /** Jumlah di sistem saat item ini dihitung (selisih = hitung − ini). */
+    systemQty: qty('system_qty'),
+    countedQty: qty('counted_qty'),
+    reason: text('reason'),
+    countedBy: uuid('counted_by').references(() => users.id),
+    countedAt: ts('counted_at'),
+  },
+  (t) => [
+    uniqueIndex('stock_opname_lines_item_uq').on(t.opnameId, t.stockItemId),
+    check('stock_opname_lines_counted_check', sql`${t.countedQty} is null or ${t.countedQty} >= 0`),
   ],
 );

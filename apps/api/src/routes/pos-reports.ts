@@ -23,7 +23,7 @@ export function localToday(tz: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
-function parseDate(v: string | undefined, tz: string, field = 'date'): string {
+export function parseDate(v: string | undefined, tz: string, field = 'date'): string {
   if (!v) return localToday(tz);
   const r = localDateSchema.safeParse(v);
   if (!r.success || Number.isNaN(Date.parse(`${v}T00:00:00Z`))) throw badRequest('VALIDATION_ERROR', 'Tanggal tidak valid.', { [field]: 'Format YYYY-MM-DD.' });
@@ -31,7 +31,7 @@ function parseDate(v: string | undefined, tz: string, field = 'date'): string {
 }
 
 /** col berada di hari lokal [from, to] (inklusif). */
-function inLocalDays(col: AnyPgColumn, from: string, to: string, tz: string): SQL {
+export function inLocalDays(col: AnyPgColumn, from: string, to: string, tz: string): SQL {
   return sql`${col} >= (${from}::date::timestamp at time zone ${tz}) and ${col} < ((${to}::date + 1)::timestamp at time zone ${tz})`;
 }
 

@@ -2,6 +2,7 @@
 import type { CancelReasonCode } from './pos';
 import type { DiscountKind, PaymentStatus, Station, TaxBase } from './money';
 import type { SettingsResponse } from './api-types';
+import type { StockWarning } from './inventory-types';
 
 export type TableStatus = 'AVAILABLE' | 'OCCUPIED' | 'RESERVED' | 'NEEDS_CLEANING';
 export type SessionStatus = 'OPEN' | 'PAID' | 'CANCELLED';
@@ -174,6 +175,8 @@ export interface PrintView {
 }
 
 export interface SessionDetail {
+  /** Hanya pada jawaban kirim pesanan: bahan yang stoknya menipis/minus/ditandai tidak tersedia (Fase 3). */
+  stockWarnings?: StockWarning[];
   id: string;
   billNo: string;
   kind: SessionKind;

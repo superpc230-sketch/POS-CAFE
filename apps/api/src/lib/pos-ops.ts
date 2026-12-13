@@ -10,7 +10,7 @@
  * - Waktu yang disimpan = actor.at (online: jam server; tablet: jam tablet terkoreksi).
  */
 import { and, desc, eq, inArray, max, sql } from 'drizzle-orm';
-import { cancelReasonLabel, formatRupiah, paymentMethodLabel, paymentSummary, percentToBasisPoints, type Station } from '@pos/shared';
+import { cancelReasonLabel, formatRupiah, paymentMethodLabel, paymentSummary, percentToBasisPoints, type Station, type StockWarning } from '@pos/shared';
 import type { Tx } from '../db/client';
 import {
   billDiscounts,
@@ -33,6 +33,7 @@ import { newId } from './ids';
 import { writeAudit } from './audit';
 import { readSettings } from './settings';
 import { actorCan, type Actor } from './actor';
+import { deductForOrderItems, loadApprovedRecipes } from './inventory';
 import { lockSession, nextBillNo, outletTimezone, refreshTotals, requireOpen, sessionTotals, trySettle, type SessionRow } from './pos';
 
 /** Hasil satu aksi: apakah data baru dibuat (bukan kiriman ulang) dan catatan untuk Owner. */
@@ -40,6 +41,8 @@ export interface OpResult {
   created: boolean;
   sessionId: string;
   warnings: string[];
+  /** Peringatan stok bahan setelah pesanan dikirim (Fase 3). Tidak memblokir pesanan. */
+  stockWarnings?: StockWarning[];
 }
 
 /** Pemeriksaan yang boleh dilewati Owner saat menyelesaikan konflik ("Terapkan apa adanya"). */
@@ -245,9 +248,12 @@ export async function sendBatch(tx: Tx, a: Actor, sessionId: string, input: { id
   const [{ last }] = (await tx.select({ last: max(orderBatches.batchNo) }).from(orderBatches).where(eq(orderBatches.sessionId, s.id))) as [{ last: number | null }];
   const batchNo = (last ?? 0) + 1;
   await tx.insert(orderBatches).values({ id: input.id, sessionId: s.id, batchNo, sentBy: a.userId, sentAt: a.at });
+  // Stok bahan dipotong saat pesanan dikirim, memakai resep yang disetujui Owner (Blueprint §7.3).
+  const recipes = await loadApprovedRecipes(tx, outletId, ids);
   const rows = input.items.map((it, i) => {
     const m = byId.get(it.menuItemId)!;
     return {
+      recipeVersionId: recipes.get(m.id)?.versionId ?? null,
       id: it.id ?? newId(),
       outletId,
       sessionId: s.id,
@@ -263,6 +269,7 @@ export async function sendBatch(tx: Tx, a: Actor, sessionId: string, input: { id
     };
   });
   await tx.insert(orderItems).values(rows);
+  const stockWarnings = await deductForOrderItems(tx, { userId: a.userId, outletId, at: a.at }, rows, recipes);
   const totals = await refreshTotals(tx, s);
   await writeAudit(tx, a, {
     action: 'pos.order.sent',
@@ -275,7 +282,7 @@ export async function sendBatch(tx: Tx, a: Actor, sessionId: string, input: { id
       total: totals.total,
     },
   });
-  return { created: true, sessionId: s.id, warnings };
+  return { created: true, sessionId: s.id, warnings, stockWarnings };
 }
 
 /** Pindah meja: sesi, tagihan, dan riwayat ikut pindah (§4.1). */

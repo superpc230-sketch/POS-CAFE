@@ -24,6 +24,13 @@ import { posOrderRoutes } from './routes/pos-orders';
 import { posReportRoutes } from './routes/pos-reports';
 import { deviceRoutes } from './routes/devices';
 import { posSyncRoutes } from './routes/pos-sync';
+import { fileRoutes } from './routes/files';
+import { inventoryRoutes } from './routes/inventory';
+import { inventoryReceiptRoutes } from './routes/inventory-receipts';
+import { inventoryWasteRoutes } from './routes/inventory-waste';
+import { recipeRoutes } from './routes/recipes';
+import { purchasingRoutes } from './routes/purchasing';
+import { opnameRoutes } from './routes/opname';
 
 export type Access = 'public' | 'user' | 'owner';
 
@@ -119,6 +126,10 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
     }
     const e = err as { statusCode?: number; code?: string; message: string };
     // Ditolak oleh penjaga database (trigger): transaksi tertutup / data tidak boleh dihapus.
+    // ID/angka dengan format salah di alamat atau isian (mis. UUID rusak) → bukan kesalahan server.
+    if (pgError(err)?.code === '22P02') {
+      return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Permintaan tidak valid.' } });
+    }
     if (pgError(err)?.code === '42501') {
       req.log.warn({ err }, 'ditolak penjaga database');
       return reply.status(409).send({ error: { code: 'TRANSACTION_LOCKED', message: 'Transaksi ini sudah ditutup dan tidak bisa diubah.' } });
@@ -150,6 +161,13 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
       await api.register(posReportRoutes, deps);
       await api.register(deviceRoutes, deps);
       await api.register(posSyncRoutes, deps);
+      await api.register(fileRoutes, deps);
+      await api.register(inventoryRoutes, deps);
+      await api.register(inventoryReceiptRoutes, deps);
+      await api.register(inventoryWasteRoutes, deps);
+      await api.register(recipeRoutes, deps);
+      await api.register(purchasingRoutes, deps);
+      await api.register(opnameRoutes, deps);
     },
     { prefix: '/api' },
   );
