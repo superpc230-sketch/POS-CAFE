@@ -255,3 +255,48 @@ flowchart LR
   I --> J["Bayar PENUH per karyawan<br/>tunai (kurangi kas laci) / transfer (kas bank)"]
   J --> L["PAID<br/>potongan kasbon tercatat → saldo kasbon berkurang"]
 ```
+
+## 8. Kas dan keuangan
+
+> Status: **dibangun di Fase 4**. Detail yang belum ditentukan blueprint memakai usulan aman (PROPOSED, daftar P34–P50 di [08](08-keputusan-yang-dibutuhkan.md)).
+
+```mermaid
+flowchart TD
+  subgraph MULAI["Sekali saja"]
+    M1["Owner menghitung uang di laci<br/>→ Mulai buku kas (saldo awal)"]
+  end
+  subgraph LACI["Periode kas laci (dari closing ke closing)"]
+    L1["Saldo awal = hitungan closing sebelumnya"] --> L2["+ Pembayaran tunai kasir (otomatis)<br/>QRIS tidak masuk laci"]
+    L2 --> L3["− Uang belanja diambil (kas kecil)<br/>+ sisa uang belanja kembali"]
+    L3 --> L4["− Bayar penggantian dari laci<br/>− Penarikan Owner (Owner saja)<br/>± Tambah / pindah uang (brankas, bank, modal Owner)"]
+    L4 --> L5["Uang seharusnya di laci<br/>(rumus §9.1, dihitung ulang setiap saat)"]
+  end
+  subgraph CLOSE["Closing"]
+    C1["Kasir/Ops menghitung uang fisik"] --> C2{"Sama dengan<br/>uang seharusnya?"}
+    C2 -- "Cocok" --> C3["Closing tersimpan<br/>saldo awal berikutnya = hitungan"]
+    C2 -- "Kurang / lebih" --> C4["Alasan wajib<br/>selisih ke akun penampung"]
+    C4 --> C3
+    C4 --> C5{"Owner / yang diberi wewenang<br/>(bukan yang closing)"}
+    C5 -- "Review + catatan" --> C6["Selisih diakui:<br/>kurang = biaya, lebih = pendapatan"]
+    C7["Pembayaran tunai dari tablet offline<br/>masuk setelah closing"] --> C8["Closing itu ditandai perlu dicek lagi"] --> C5
+  end
+  subgraph KECIL["Kas kecil (uang belanja)"]
+    K1["Ambil uang dari laci<br/>siapa, berapa, untuk apa"] --> K2{"Untuk"}
+    K2 -- "Belanja bahan" --> K3["Catat di Stok → Barang datang<br/>dibayar dari: Kas kecil<br/>(nilai masuk persediaan, bukan biaya)"]
+    K2 -- "Operasional" --> K4["Selesaikan: jumlah terpakai + kategori<br/>(biaya operasional)"]
+    K3 --> K5["Selesaikan: jumlah terpakai<br/>sisa kembali ke laci"]
+  end
+  subgraph REIMB["Penggantian uang karyawan"]
+    R1["Karyawan mengajukan + foto<br/>(operasional + kategori, atau nota barang datang<br/>'dibayar dari: uang karyawan')"] --> R2{"Owner / yang diberi wewenang<br/>(bukan pengaju)"}
+    R2 -- "Setujui (ubah nominal = alasan wajib)" --> R3["Disetujui, belum dibayar<br/>(utang ke karyawan)"]
+    R2 -- "Tolak + alasan" --> R4["Selesai"]
+    R3 --> R5["Bayar: kas laci / transfer cafe / uang Owner"]
+  end
+  M1 --> L1
+  L5 --> C1
+  C3 --> L1
+  K1 --> L3
+  R5 --> L4
+```
+
+**Jurnal otomatis.** Owner dan karyawan tidak mengisi debit/kredit. Setiap kejadian (pembayaran, penjualan, mutasi stok, nominal nota, kas kecil, penggantian, uang laci, closing, review) dibukukan otomatis menjadi satu jurnal seimbang, **sekali saja** (aman dijalankan ulang). Laporan keuangan membukukan kejadian yang belum terbukukan setiap kali dibuka.

@@ -78,16 +78,22 @@ Bawaan yang **dibangun di Fase 3** (keputusan Owner G14 & G16). Semua bisa diuba
 G16: saat ini **semua persetujuan hanya Owner**. Owner bisa memberi wewenang (🔑) ke orang tertentu kapan saja, tanpa batas nominal. Izin isi nominal nota awalnya tidak diberikan ke siapa pun selain Owner (migrasi `0008` mencabut bawaan Supervisor dari rancangan awal).
 
 ### Kas dan keuangan
+Bawaan yang **dibangun di Fase 4** (usulan P50). Semua bisa diubah Owner di menu **Hak Akses**.
+
 | Aksi | Owner | Supervisor | Kasir/Ops | Stok/Gudang | Karyawan |
 |---|---|---|---|---|---|
-| Lihat estimasi kas laci | ✅ | ✅ | ✅ | — | — |
-| Catat kas kecil (taken_by) | ✅ | ✅ | ✅ | ✅ | — |
-| Closing akhir hari | ✅ | ✅ | ✅ | — | — |
-| Review selisih closing | ✅ | 🔑 | — | — | — |
+| Mulai buku kas (saldo awal, sekali) | ✅ | — | — | — | — |
+| Lihat uang seharusnya di laci & catatan laci | ✅ | ✅ | ✅ | ⚙️ | ⚙️ |
+| Ambil & selesaikan uang belanja (kas kecil, siapa yang mengambil dicatat) | ✅ | ✅ | ✅ | ✅ | ⚙️ |
+| Closing kas | ✅ | ✅ | ✅ | ⚙️ | ⚙️ |
+| Tambah / pindah uang laci (brankas, bank, modal Owner) | ✅ | ✅ | ✅ | ⚙️ | ⚙️ |
 | Penarikan Owner | ✅ | — | — | — | — |
-| Ajukan reimbursement | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Approve/ubah nominal/bayar reimbursement | ✅ | 🔑 | — | — | — |
-| Laporan keuangan, laba/profit | ✅ | ⚙️ | — | — | — |
+| Review selisih closing (bukan closing sendiri) | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
+| Ajukan penggantian uang (reimbursement) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Setujui / ubah nominal / tolak / bayar penggantian (bukan milik sendiri) | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
+| Laporan keuangan, laba rugi, jurnal, CSV | ✅ | ⚙️ | ⚙️ | ⚙️ | ⚙️ |
+
+Tambah/pindah uang memakai izin yang sama dengan closing ("Closing kas akhir hari"). Akun tanpa izin "Lihat estimasi kas laci" tetap bisa mencatat uang belanja, tetapi server tidak mengirim nominal kas laci kepadanya. Karyawan hanya melihat pengajuan penggantiannya sendiri; foto bukti hanya untuk pengunggah, pengaju, Owner, dan pemegang wewenang/izin terkait.
 
 ### Karyawan dan payroll
 | Aksi | Owner | Supervisor | Kasir/Ops | Stok/Gudang | Karyawan |

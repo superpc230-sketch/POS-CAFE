@@ -15,7 +15,7 @@ Panduan ini ditulis untuk Owner. Beberapa langkah memakai perintah di terminal s
 3. [Memasang di VPS pertama kali](#3-memasang-di-vps-pertama-kali)
 4. [Domain dan HTTPS](#4-domain-dan-https)
 5. [Membuat Owner pertama](#5-membuat-owner-pertama)
-6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android) (termasuk 6.6 Stok & pembelian)
+6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android) (termasuk 6.6 Stok & pembelian, 6.7 Kas & keuangan)
 7. [Backup harian](#7-backup-harian)
 8. [Uji restore (aman, tidak menyentuh data asli)](#8-uji-restore-aman-tidak-menyentuh-data-asli)
 9. [Pemulihan penuh saat darurat](#9-pemulihan-penuh-saat-darurat)
@@ -337,6 +337,46 @@ Semua ada di menu **Stok & Pembelian**. Tab yang tampil tergantung izin tiap aku
 - Di **Tablet POS offline**, peringatan "stok menipis" tidak muncul saat internet mati; stok tetap dipotong ketika antrean terkirim.
 - Foto nota ikut tersimpan di database, jadi ukuran backup bertambah (perkiraan ±200–400 KB per foto). Pantau di **Pemeriksaan rutin** (bagian 14).
 
+### 6.7 Kas & keuangan (Fase 4): pemakaian harian
+
+Semua ada di menu **Kas & Keuangan**. Tab yang tampil tergantung izin; angka kecil di tab = hal yang menunggu tindakan. Ringkasannya juga ada di **Beranda → "Perlu tindakan di Kas & Keuangan"**.
+
+**Sekali saja (Owner), sebelum dipakai:**
+
+1. Hitung semua uang di laci kasir.
+2. **Kas & Keuangan → Kas laci → Mulai buku kas**: isi hasil hitungan → **Mulai buku kas**. Sejak saat itu aplikasi menghitung **uang seharusnya di laci**.
+
+**Aturan emas:** setiap uang yang **keluar atau masuk laci** selain pembayaran tunai pelanggan **dicatat saat itu juga**:
+
+| Kejadian | Tombol | Siapa |
+|---|---|---|
+| Ambil uang untuk belanja bahan / keperluan cafe | **Ambil uang belanja** (pilih siapa yang mengambil) | Kasir, Supervisor, Stok/Gudang |
+| Bayar sesuatu yang jumlahnya sudah pasti (galon, gas) | **Ambil uang belanja** → centang **Langsung dibayar** + kategori | sama |
+| Pulang belanja | Di daftar **Uang belanja belum dipertanggungjawabkan** → **Selesaikan**: isi yang terpakai, kembalikan sisanya ke laci, foto nota | sama |
+| Belanja **bahan** | Selain itu, catat barangnya di **Stok → Barang datang**, "Dibayar dari: **Kas kecil**". Nilai bahan dihitung dari nota ini (tidak dobel) | pencatat barang datang / Owner |
+| Setor ke bank / simpan di brankas / tambah uang kembalian | **Tambah / pindah uang** | Kasir, Supervisor, Owner |
+| Owner mengambil uang untuk pribadi | **Penarikan Owner** | Owner saja |
+
+**Akhir hari (Kasir/Supervisor):**
+
+1. Pastikan Tablet POS sudah tersambung dan antreannya 0 (bila ada peringatan kuning di Kas laci, tunggu sinkron dulu).
+2. **Closing kas** → hitung semua uang fisik → isi **Uang dihitung di laci**.
+3. Cocok → simpan. Kurang/lebih → **tulis alasannya** → simpan. Closing tidak bisa diubah setelah disimpan; hasil hitungan menjadi saldo awal berikutnya.
+
+**Owner (harian/mingguan):**
+
+- **Riwayat closing → Perlu review**: baca alasan, cek, lalu **Review** dengan catatan. Baru setelah di-review, kurang/lebih masuk laba rugi. Closing yang bertanda "ada pembayaran tunai yang masuk setelah closing" juga perlu di-review lagi.
+- **Penggantian uang → Menunggu persetujuan**: cek foto bukti → **Setujui** (boleh ubah nominal, alasan wajib) atau **Tolak** (alasan wajib) → setelah uang diberikan, **Bayar** (dari kas laci, transfer, atau uang Owner).
+- **Laporan keuangan**: pilih rentang tanggal; baca **Laba rugi** dan **Saldo akun**. Kotak kuning di atas laporan = hal yang belum selesai sehingga angka masih bisa berubah. **Unduh jurnal (CSV)** untuk akuntan.
+
+**Karyawan yang memakai uang pribadi:** **Penggantian uang → Ajukan penggantian** → pilih kategori (atau nota barang datang yang dibayar dengan uang karyawan), isi nominal, foto nota.
+
+**Yang perlu diketahui:**
+
+- Data kas, closing, dan jurnal **tidak bisa dihapus atau diubah**. Salah catat diperbaiki dengan catatan baru (mis. **Tambah / pindah uang** dengan keterangan), dan selisih tetap terlihat di closing.
+- Laporan keuangan adalah **laporan manajemen** untuk Owner, bukan laporan pajak. Daftar akun masih usulan; sebaiknya dicek akuntan.
+- Bila Laporan keuangan menampilkan peringatan merah **"Ada transaksi yang gagal dibukukan"**, jangan ubah apa pun di database. Ambil log aplikasi (`docker compose logs app --tail 200`) dan hubungi admin teknis.
+
 ---
 
 ## 7. Backup harian
@@ -536,6 +576,8 @@ Karyawan yang lupa password cukup meminta Owner menekan **Reset password** di ha
 | Bulanan | Uji restore | `docker compose run --rm backup restore-check.sh` |
 | Bulanan | Ruang disk VPS | `df -h /` (sisakan minimal 20% kosong) |
 | Bulanan | Ukuran database (foto nota ikut di dalamnya) | `docker compose exec db psql -U pos -d pos -c "select pg_size_pretty(pg_database_size(current_database()))"`; bandingkan dengan bulan lalu |
+| Harian | Kas | Closing sudah dilakukan; **Beranda** Owner: selisih closing & penggantian uang sudah diputuskan; tidak ada uang belanja yang lama belum diselesaikan |
+| Bulanan | Laporan keuangan | **Kas & Keuangan → Laporan keuangan** tanpa peringatan merah; unduh jurnal (CSV) bulan lalu dan simpan/kirim ke akuntan |
 | Mingguan | Stok | **Beranda**: tidak ada nota yang lama belum diisi nominalnya; waste & pengajuan sudah diputuskan. Stock opname sesuai jadwal cafe |
 | Bulanan | Update keamanan server | Otomatis (bagian 3.1); restart VPS di waktu sepi jika diminta: `sudo reboot` |
 

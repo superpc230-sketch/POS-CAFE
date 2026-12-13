@@ -776,6 +776,26 @@ erDiagram
 
 Daftar akun final dan metode HPP (TBD 7) diputuskan di Fase 4, sebaiknya bersama akuntan.
 
+### Yang benar-benar dibuat di Fase 4 (migrasi `0009_finance.sql` + `0010_finance_guards.sql`)
+
+Rancangan di atas diwujudkan dengan penyesuaian berikut (usulan P34–P50 di [08](08-keputusan-yang-dibutuhkan.md)):
+
+| Tabel | Isi | Catatan |
+|---|---|---|
+| `cash_periods` | Periode kas laci dari closing ke closing (pengganti `CASH_DAYS` + `CASH_CLOSINGS`): saldo awal, penyesuaian saldo awal pertama, closing (uang seharusnya, hitungan, selisih, alasan), penjualan tunai saat closing (`cash_sales_snapshot`) | Satu periode OPEN per outlet (indeks unik parsial). Selisih ≠ 0 wajib alasan (check). Penjualan tunai **tidak** disalin ke tabel ini; dihitung langsung dari `payments` tunai yang terverifikasi di rentang waktu periode |
+| `cash_movements` | Uang laci selain penjualan: PETTY_OUT, PETTY_RETURN, REIMBURSEMENT_PAY, OWNER_WITHDRAWAL, CASH_ADD, CASH_OUT (+ masuk / − keluar) | Tanda nominal dicek per jenis; asal/tujuan (`SAFE`, `BANK`, `OWNER`) wajib untuk tambah/pindah uang. `UNIQUE (ref_type, ref_id, kind)` dan `client_id` → kiriman ulang tidak dobel |
+| `petty_cash` | Uang belanja: siapa mengambil, siapa mencatat, untuk apa (OPERASIONAL + kategori / INVENTARIS), diambil, terpakai, sisa, foto nota | OPEN → SETTLED sekali; isian pengambilan tidak bisa diubah |
+| `cash_closing_reviews` | Review selisih closing: nominal yang diakui, catatan, siapa | Append-only; bisa lebih dari satu bila ada pembayaran yang masuk terlambat |
+| `reimbursements` | Penggantian uang: pengaju, untuk apa, kategori atau `goods_receipt_id`, nominal diajukan/disetujui, keputusan, pembayaran (cara, tanggal, bukti) | PENDING → APPROVED_UNPAID / REJECTED / CANCELLED; APPROVED_UNPAID → PAID. Isian pengajuan tidak bisa diubah |
+| `reimbursement_changes` | Perubahan nominal saat disetujui (dari, ke, alasan, siapa) | Append-only |
+| `accounts` | Bagan akun (27 akun, diisi migrasi `0010`) | Daftar di `packages/shared/src/finance.ts` (`ACCOUNTS`) |
+| `journal_entries`, `journal_lines` | Jurnal otomatis: tanggal (zona waktu outlet), waktu kejadian, sumber, jenis, keterangan; baris debit/kredit 2 desimal + kategori biaya | `UNIQUE (source_type, source_id, kind)` → dibukukan sekali saja. Entri tanpa baris boleh (penanda "sudah diproses, tanpa nilai") |
+| `files.purpose` | Tambahan `FINANCE_PROOF` (foto nota kas kecil, bukti penggantian, bukti bayar) | Foto hanya untuk pengunggah, Owner, pemegang wewenang/izin terkait |
+
+Pengaman di database (trigger): semua tabel kas, kas kecil, penggantian, dan jurnal **tidak bisa DELETE/TRUNCATE**; `cash_movements`, `cash_closing_reviews`, `reimbursement_changes`, `journal_entries`, `journal_lines` tidak bisa di-UPDATE; periode kas hanya bisa OPEN → CLOSED, saldo awal tidak bisa diubah, dan closing yang sudah tersimpan tidak bisa diubah; kas kecil dan penggantian hanya bisa pindah status yang sah; jurnal yang debit ≠ kredit (atau hanya satu baris) **ditolak saat transaksi disimpan** (constraint trigger yang ditunda ke akhir transaksi).
+
+Aturan jurnal ada di `packages/shared/src/finance.ts` dan diuji di `packages/shared/test/finance.test.ts`. Pembukuan dijalankan oleh `postJournals` (`apps/api/src/lib/finance.ts`) di dalam satu transaksi dengan kunci per outlet. Urutannya: pembayaran → penjualan → mutasi stok → nominal nota → uang laci → kas kecil → penggantian → saldo awal/closing/pembayaran terlambat/review.
+
 ## 7. Karyawan, absensi, payroll, kasbon
 
 ```mermaid

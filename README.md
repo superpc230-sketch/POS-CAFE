@@ -2,7 +2,9 @@
 
 Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mode di satu tablet POS, data utama di VPS.
 
-> **Status: Fase 3 (stok & pembelian) selesai dibangun dan lulus tes otomatis.** Menunggu pemeriksaan dan persetujuan Owner sebelum Fase 4 (kas & keuangan) dimulai.
+> **Status: Fase 4 (kas & keuangan) selesai dibangun dan lulus tes otomatis.** Menunggu pemeriksaan dan persetujuan Owner sebelum Fase 5 (booking, karaoke, aset) dimulai.
+>
+> Fase 4 berisi: **buku kas laci** yang menghitung uang seharusnya di laci (rumus §9.1), **uang belanja/kas kecil** dengan siapa yang mengambil dan sisa yang kembali, tambah/pindah uang dan **penarikan Owner**, **closing** dengan selisih wajib alasan dan **review Owner**, **penggantian uang karyawan** (foto bukti, ubah nominal dengan alasan, bayar), **jurnal otomatis** yang selalu seimbang dan tidak dobel, serta **laporan keuangan** (laba rugi, saldo akun, jurnal, unduh CSV). Data kas dan jurnal tidak bisa dihapus atau diubah.
 >
 > Fase 3 berisi: daftar **stok** dengan satuan fleksibel (beli per kg/karton, pakai per gram/ml), **resep** per menu yang disetujui Owner, stok berkurang otomatis saat pesanan dikirim ke dapur/bar (tidak diblokir walau stok kurang, ada peringatan), **barang datang** dengan foto nota (karyawan isi barang & jumlah, Owner isi nominal), **waste** & pemakaian internal dengan persetujuan, **daftar belanja** otomatis dari batas minimum + pengajuan pembelian, **stock opname** dengan selisih yang harus disetujui, **modal rata-rata bergerak** (HPP per menu), riwayat stok yang tidak bisa dihapus, dan data modal yang hanya dikirim ke akun berizin.
 >
@@ -12,7 +14,7 @@ Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mo
 >
 > Fase 0 (fondasi) berisi: pendaftaran Owner pertama, login aman, akun karyawan dengan password sementara, hak akses, sesi login yang bisa dicabut, catatan aktivitas yang tidak bisa diubah, pengaturan, PWA, Docker + HTTPS, dan backup harian terenkripsi yang sudah diuji pemulihannya.
 >
-> Keputusan sementara yang perlu dicek Owner: [08 — PROPOSED Fase 1](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-1-proposed--mohon-dicek-owner), [PROPOSED Fase 2](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-2-proposed--mohon-dicek-owner), dan [PROPOSED Fase 3](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-3-proposed--mohon-dicek-owner).
+> Keputusan sementara yang perlu dicek Owner: [08 — PROPOSED Fase 1](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-1-proposed--mohon-dicek-owner), [PROPOSED Fase 2](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-2-proposed--mohon-dicek-owner), [PROPOSED Fase 3](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-3-proposed--mohon-dicek-owner), dan [PROPOSED Fase 4](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-4-proposed--mohon-dicek-owner).
 
 ## Isi repository
 

@@ -112,13 +112,28 @@ Keputusan Owner yang dipakai: **G13** modal rata-rata bergerak, **G14** Opsi B (
 
 ## Fase 4 — Kas dan keuangan
 
-Estimasi kas laci real-time, kas kecil, closing harian, reimbursement, jurnal otomatis (DP, pembelian, HPP, kasbon, gaji, penarikan Owner), laporan (metode costing: modal rata-rata bergerak, keputusan G13).
+Owner meminta melanjutkan dengan usulan aman lalu melaporkan yang kurang. Semua detail yang belum ditentukan blueprint tercatat sebagai PROPOSED **P34–P50** di [08](08-keputusan-yang-dibutuhkan.md).
 
-**Acceptance test:**
-- [ ] Pembelian persediaan tidak tercatat dua kali.
-- [ ] DP bukan penjualan langsung; kasbon bukan beban; penarikan Owner bukan biaya.
-- [ ] Kas ekspektasi = rumus §9.1 untuk skenario uji.
-- [ ] Closing dengan selisih wajib alasan dan masuk antrean review.
+| Deliverable | Keterangan |
+|---|---|
+| Buku kas laci | Owner memulai sekali dengan hitungan fisik. Uang seharusnya di laci dihitung ulang setiap saat dengan rumus §9.1: saldo awal + penjualan tunai − uang belanja/penggantian − refund (0) − penarikan Owner ± tambah/pindah uang |
+| Kas kecil (uang belanja) | Ambil uang dari laci (siapa, berapa, untuk apa) → selesaikan (terpakai, sisa kembali, foto nota). Bayar langsung untuk jumlah pasti. Belanja bahan dinilai dari nota barang datang (tidak dobel) |
+| Tambah / pindah uang, penarikan Owner | Pindah ke brankas/bank, tambah dari brankas/bank/modal Owner. Penarikan Owner hanya oleh Owner dan bukan biaya |
+| Closing | Hitung uang fisik → cocok / kurang / lebih; selisih wajib alasan; saldo awal berikutnya = hitungan. Angka berubah sebelum disimpan → diminta cek ulang |
+| Review selisih | Owner (atau yang diberi wewenang, bukan yang closing) me-review; baru setelah itu selisih masuk laba rugi. Pembayaran tablet offline yang masuk setelah closing menandai closing itu perlu dicek lagi |
+| Penggantian uang (reimbursement) | Ajukan + foto, atau tautkan ke nota barang datang "dibayar dari: uang karyawan". Setujui (ubah nominal = alasan wajib, riwayat tersimpan) / tolak / bayar (kas laci, transfer, uang Owner) |
+| Jurnal otomatis | Pembayaran, penjualan, mutasi stok, nominal nota, kas kecil, penggantian, uang laci, closing, review → jurnal seimbang, sekali saja. Aturan DP, kasbon, gaji sudah siap untuk Fase 5/6 |
+| Laporan keuangan | Laba rugi (penjualan makanan/minuman, diskon, HPP, waste, pemakaian internal, selisih stok, biaya operasional per kategori, selisih kas), saldo akun, jurnal, unduh CSV |
+| Pengaman data | Semua tabel kas/jurnal tidak bisa dihapus; closing, review, jurnal tidak bisa diubah; jurnal tidak seimbang ditolak database |
+| Layar web | Menu **Kas & Keuangan** (tab Kas laci, Riwayat closing, Penggantian uang, Laporan keuangan sesuai izin) + daftar "Perlu tindakan" di Beranda |
+
+**Acceptance test Fase 4 (§16 Keuangan):** semua lulus tes otomatis (status: dibangun, menunggu pemeriksaan Owner).
+- [x] Pembelian persediaan tidak tercatat dua kali. — `apps/api/test/finance.test.ts` ("pembelian persediaan tidak tercatat dua kali: masuk persediaan, penampung & uang belanja kembali nol", "reimbursement nota barang datang: nominal mengikuti nota…"); `packages/shared/test/finance.test.ts` ("kas kecil untuk belanja bahan tidak dibebankan lagi; reimbursement nota juga tidak")
+- [x] DP bukan penjualan langsung; kasbon bukan beban; penarikan Owner bukan biaya. — `packages/shared/test/finance.test.ts` ("DP bukan penjualan langsung", "kasbon bukan beban…", "penarikan Owner = prive (bukan biaya)…"); `finance.test.ts` ("penarikan Owner bukan biaya; kas laci di buku = hitungan fisik closing"). DP dan kasbon baru dipakai layar di Fase 5/6
+- [x] Kas ekspektasi = rumus §9.1 untuk skenario uji. — `finance.test.ts` ("kas ekspektasi = rumus §9.1 untuk skenario uji": penjualan tunai, QRIS, kas kecil, nota, bayar langsung, penarikan Owner, pindah/tambah uang, bayar penggantian); browser `apps/web/e2e/fase4.spec.ts` (angka di layar setiap langkah)
+- [x] Closing dengan selisih wajib alasan dan masuk antrean review. — `finance.test.ts` ("angka berubah sebelum disimpan → diminta cek ulang; selisih wajib alasan", "kasir tetap boleh closing; selisih masuk antrean review Owner…", "Owner me-review selisih"); `fase4.spec.ts`
+
+**Tambahan yang ikut diuji:** akun tanpa izin lihat kas tidak menerima nominal kas laci; karyawan hanya melihat pengajuannya sendiri dan tidak bisa menyetujui; nominal diubah = alasan wajib, nominal awal tersimpan; pembayaran tunai tablet offline yang masuk setelah closing ditandai perlu dicek; setiap jurnal seimbang dan pembukuan ulang tidak menambah jurnal; CSV jurnal; data kas & jurnal tidak bisa dihapus/diubah langsung di database; laporan hanya untuk Owner/izin; tampilan ponsel tanpa geser ke samping.
 
 ## Fase 5 — Booking, karaoke, aset
 

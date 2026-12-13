@@ -151,4 +151,32 @@ Yang **sudah pasti** (blueprint + jawaban Owner G13–G16): modal rata-rata berg
 
 ---
 
+## Keputusan sementara di Fase 4 (PROPOSED) — mohon dicek Owner
+
+Yang **sudah pasti** dari blueprint (§9): rumus kas ekspektasi §9.1; selisih closing wajib alasan dan di-review Owner; kas kecil mencatat siapa yang mengambil; reimbursement bisa diubah nominalnya dengan alasan dan nominal awal tetap tersimpan; DP bukan penjualan, kasbon bukan biaya, penarikan Owner bukan biaya, pembelian persediaan tidak dicatat dua kali; data keuangan tidak bisa dihapus lewat aplikasi. Detail di bawah **belum ditentukan**, jadi saya pakai usulan yang aman. **Tidak ada nominal, batas approval, atau tarif yang dikarang.**
+
+| No | Hal | Usulan yang dipakai sekarang | Bisa diubah di |
+|---|---|---|---|
+| P34 | Satuan buku kas laci | Per **periode closing** (dari closing ke closing), bukan per tanggal. Closing boleh lewat tengah malam atau lebih dari sekali sehari | — |
+| P35 | Mulai buku kas | **Owner saja, sekali**. Saldo awal = hitungan fisik laci. Perbedaan dengan catatan penjualan sebelumnya dicatat sebagai penyesuaian modal Owner | — |
+| P36 | Daftar akun (bagan akun) | 27 akun sederhana (kas laci, uang belanja, brankas, bank, QRIS, persediaan, utang ke karyawan, modal/prive Owner, penjualan makanan/minuman, HPP, waste, biaya operasional, selisih kas, dll.). **Sebaiknya dicek akuntan** | Kode (perlu migrasi) |
+| P37 | Kategori biaya operasional | Air galon & es, Gas & bahan bakar, Kebersihan, Perlengkapan & alat kecil, Transport & ongkos kirim, Perbaikan & perawatan, Listrik/air/internet, Lainnya | Kode |
+| P38 | Asal kas kecil | Uang belanja diambil **dari laci kasir** (tidak ada dana kas kecil terpisah). Sisa uang dikembalikan ke laci saat diselesaikan | — |
+| P39 | Belanja bahan pakai kas kecil | Nilai bahan diambil dari **nota barang datang** (dibayar dari: Kas kecil / Kas laci), **bukan** dari kas kecil, supaya tidak tercatat dua kali. Uang laci untuk belanja **wajib** lewat "Ambil uang belanja"; bila tidak, laporan menampilkan peringatan | — |
+| P40 | Uang keluar/masuk laci lainnya | **Penarikan Owner** hanya oleh Owner. **Tambah/pindah uang** (brankas, bank, uang pribadi Owner) oleh pemegang izin closing. Uang laci untuk pribadi Owner wajib dicatat sebagai Penarikan Owner | Hak Akses |
+| P41 | Review selisih closing | Selisih masuk **akun penampung** sampai di-review. Yang me-review: Owner atau yang diberi wewenang, **bukan** orang yang melakukan closing. Kasir melihat angka "uang seharusnya" saat menghitung (bukan hitung buta) | Hak Akses |
+| P42 | Angka berubah saat closing | Bila ada transaksi baru sebelum closing disimpan, kasir diminta cek ulang. Pembayaran tunai dari tablet offline yang masuk **setelah** closing tidak mengubah closing; closing itu ditandai **perlu dicek lagi** | — |
+| P43 | Penjualan sebelum buku kas dimulai | Tidak masuk periode kas mana pun; ikut disamakan saat Owner memulai buku kas | — |
+| P44 | Persetujuan & pembayaran penggantian | Pengaju **tidak boleh** menyetujui miliknya sendiri (kecuali Owner). Dibayar **penuh sebesar nominal disetujui** (tidak ada bayar sebagian). Cara bayar: kas laci, transfer rekening cafe, atau uang pribadi Owner | — |
+| P45 | Penggantian untuk belanja bahan | Ditautkan ke nota barang datang "dibayar dari: uang karyawan". Nominal **mengikuti nota** dan tidak dicatat sebagai biaya lagi. Yang bisa mengajukan: pencatat nota (atau Owner), nota 60 hari terakhir | — |
+| P46 | Kapan biaya penggantian diakui | Saat **disetujui** (menjadi utang ke karyawan), bukan saat dibayar | — |
+| P47 | Nota "dibayar dari: Uang Owner / Lainnya" | Dicatat sebagai **setoran modal Owner** | — |
+| P48 | Refund tunai | Belum ada fitur refund (K12: transaksi lunas tidak bisa diubah), jadi bagian refund di rumus §9.1 selalu 0 | Menunggu keputusan K12 |
+| P49 | Laporan keuangan | Laba rugi per rentang tanggal (bawaan: awal bulan s.d. hari ini). Penjualan makanan/minuman dipisah menurut stasiun dapur/bar. Saldo akun per tanggal akhir. Jurnal bisa diunduh CSV untuk akuntan | — |
+| P50 | Izin bawaan | Laporan keuangan: **Owner saja**. Lihat kas & closing: Supervisor dan Kasir/Ops. Catat kas kecil: Supervisor, Kasir/Ops, Stok/Gudang. Ajukan penggantian: semua. Wewenang review closing & setujui penggantian: Owner saja dulu | Hak Akses |
+
+Sudah disiapkan tetapi **belum dipakai** sampai fasenya: aturan jurnal DP booking (Fase 5), kasbon dan gaji (Fase 6). Aturannya sudah diuji otomatis (`packages/shared/test/finance.test.ts`).
+
+---
+
 Masih terbuka dari daftar sebelumnya: **K2** VPS & domain, penyedia penyimpanan backup, **K6** model printer, **K9** bentuk diskon/promo, **K13** nama & logo cafe untuk struk, server staging.

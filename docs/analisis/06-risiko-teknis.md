@@ -58,9 +58,21 @@ Skala: **Dampak** (Tinggi/Sedang/Rendah) × **Kemungkinan** (Tinggi/Sedang/Renda
 | R30 | **Foto nota memperbesar database dan backup** | Rendah | Sedang | Foto dikecilkan di perangkat sebelum dikirim (sisi terpanjang ±1600 px, JPEG, maks 2 MB). Perkiraan ±200–400 KB per foto. Ukuran backup perlu dipantau tiap bulan (lihat runbook). Bila nanti terlalu besar, foto bisa dipindah ke penyimpanan file terpisah tanpa mengubah layar. |
 | R31 | **Tablet offline tidak memberi peringatan stok menipis** | Rendah | Sedang | Peringatan stok dihitung di server. Saat tablet offline, pesanan tetap jalan, dan stok dipotong saat sinkron. Peringatan muncul di daftar Stok dan Beranda setelah sinkron. |
 
+## F. Kas dan keuangan (dibangun di Fase 4)
+
+| # | Risiko | Dampak | Kemungkinan | Penanganan |
+|---|---|---|---|---|
+| R32 | **Uang laci keluar tanpa dicatat** (mis. belanja langsung dari laci tanpa "Ambil uang belanja") | Sedang | Tinggi | Closing akan menunjukkan **kurang** dan wajib alasan. Nota barang datang "dibayar dari kas laci/kas kecil" tanpa catatan uang belanja memunculkan peringatan di Laporan keuangan. Aturan harian ada di runbook §6.7 |
+| R33 | **Closing saat Tablet POS offline belum sinkron** | Sedang | Sedang | Layar Kas laci dan dialog closing memberi peringatan bila tablet masih punya antrean/masalah. Pembayaran tunai yang masuk setelah closing tidak mengubah closing, tetapi closing itu ditandai **perlu dicek lagi** dan selisih terkinianya ditampilkan |
+| R34 | **Bagan akun atau klasifikasi jurnal kurang tepat** untuk kebutuhan pajak/akuntan | Sedang | Sedang | Laporan ini laporan manajemen, bukan laporan pajak. Aturan jurnal terkumpul di satu file yang diuji otomatis. Jurnal bisa diunduh CSV untuk akuntan. Jurnal yang sudah ada tidak diubah; bila aturan berubah, perubahan berlaku untuk kejadian baru dan koreksi lama dibuat sebagai jurnal penyesuaian (perlu fitur tambahan) |
+| R35 | **Menyetujui pengajuan sendiri / me-review selisih closing sendiri** | Tinggi | Rendah | Ditolak server (kecuali Owner). Wewenang diberikan per orang dan bisa dicabut. Semua tindakan tercatat di Catatan Aktivitas |
+| R36 | **Uang tercatat keluar dua kali** karena tombol ditekan ulang saat koneksi putus | Sedang | Sedang | Setiap catatan kas kecil, pindah uang, dan pengajuan membawa kunci unik dari perangkat; kiriman ulang mengembalikan catatan yang sama. Diuji otomatis |
+| R37 | **Angka laporan bulan berjalan berubah** (nominal nota diisi belakangan, selisih di-review kemudian) | Rendah | Tinggi | Laporan menampilkan daftar hal yang belum selesai (nota tanpa nominal, uang belanja terbuka, selisih belum di-review, penggantian belum dibayar). Bila ada kejadian yang gagal dibukukan, laporan menampilkan peringatan merah |
+
 ## Risiko teratas yang paling perlu diperhatikan Owner
 
 1. **R2/R3**: pilih tablet Android dan jangan pernah menghapus data browser di tablet POS.
 2. **R10**: tentukan cara verifikasi QRIS sebelum Fase 1 selesai.
 3. **R20**: tentukan lokasi backup di luar VPS di Fase 0.
 4. **R24**: setujui fase demi fase, jangan semua sekaligus.
+5. **R32**: biasakan semua uang yang keluar dari laci dicatat di aplikasi pada saat itu juga.
