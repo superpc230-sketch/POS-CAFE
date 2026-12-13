@@ -25,6 +25,8 @@ import { badRequest, conflict, notFound } from '../lib/errors';
 import { newId } from '../lib/ids';
 import { parse } from '../lib/validate';
 import { writeAudit } from '../lib/audit';
+import { actorFromRequest } from '../lib/actor';
+import { setTableCleaning } from '../lib/pos-ops';
 import { isUniqueViolation, userNames } from '../lib/pos';
 
 type IdParams = { Params: { id: string } };
@@ -39,6 +41,27 @@ async function uniqueOr<T>(fn: () => Promise<T>, field: string, message: string)
     if (isUniqueViolation(err)) throw badRequest('DUPLICATE', message, { [field]: message });
     throw err;
   }
+}
+
+/** Menu untuk kasir (hanya yang aktif) atau untuk halaman pengaturan Owner (`all`). */
+export async function loadMenu(db: DbOrTx, outletId: string, all: boolean): Promise<MenuResponse> {
+  const cats = await db
+    .select()
+    .from(menuCategories)
+    .where(and(eq(menuCategories.outletId, outletId), all ? sql`true` : eq(menuCategories.isActive, true)))
+    .orderBy(asc(menuCategories.sortOrder), asc(menuCategories.name));
+  const activeCats = new Set(cats.map((c) => c.id));
+  const items = await db
+    .select()
+    .from(menuItems)
+    .where(and(eq(menuItems.outletId, outletId), all ? sql`true` : eq(menuItems.isActive, true)))
+    .orderBy(asc(menuItems.sortOrder), asc(menuItems.name));
+  return {
+    categories: cats.map((c) => ({ id: c.id, name: c.name, station: c.station, sortOrder: c.sortOrder, isActive: c.isActive })),
+    items: items
+      .filter((i) => all || activeCats.has(i.categoryId))
+      .map((i) => ({ id: i.id, categoryId: i.categoryId, name: i.name, station: i.station, price: i.price, sortOrder: i.sortOrder, isActive: i.isActive })),
+  };
 }
 
 /** Lantai + meja beserta sesi terbuka. `includeInactive` untuk halaman pengaturan Owner. */
@@ -214,48 +237,16 @@ export const posMasterRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => 
   /** Tandai meja perlu dibersihkan / sudah bersih (manual, Blueprint §4.1). */
   app.post<IdParams>('/pos/tables/:id/cleaning', { config: { permission: 'pos.order.manage' } }, async (req) => {
     const input = parse(tableCleaningSchema, req.body);
-    await db.transaction(async (tx) => {
-      const [t] = await tx
-        .select()
-        .from(diningTables)
-        .where(and(eq(diningTables.id, req.params.id), eq(diningTables.outletId, req.auth!.outletId)))
-        .for('update');
-      if (!t) throw notFound('Meja tidak ditemukan.');
-      if (t.needsCleaning === input.needsCleaning) return;
-      await tx.update(diningTables).set({ needsCleaning: input.needsCleaning, updatedAt: new Date() }).where(eq(diningTables.id, t.id));
-      await writeAudit(tx, req, {
-        action: input.needsCleaning ? 'pos.table.needs_cleaning' : 'pos.table.cleaned',
-        entityType: 'dining_table',
-        entityId: t.id,
-        after: { code: t.code },
-      });
-    });
+    const a = actorFromRequest(req);
+    await db.transaction((tx) => setTableCleaning(tx, a, req.params.id, input.needsCleaning));
     return { ok: true };
   });
 
   // ---------------- Menu ----------------
 
-  app.get<{ Querystring: { all?: string } }>('/pos/menu', { config: { anyPermission: POS_ANY } }, async (req): Promise<MenuResponse> => {
-    const all = req.query.all === '1' && req.auth!.isOwner;
-    const outletId = req.auth!.outletId;
-    const cats = await db
-      .select()
-      .from(menuCategories)
-      .where(and(eq(menuCategories.outletId, outletId), all ? sql`true` : eq(menuCategories.isActive, true)))
-      .orderBy(asc(menuCategories.sortOrder), asc(menuCategories.name));
-    const activeCats = new Set(cats.map((c) => c.id));
-    const items = await db
-      .select()
-      .from(menuItems)
-      .where(and(eq(menuItems.outletId, outletId), all ? sql`true` : eq(menuItems.isActive, true)))
-      .orderBy(asc(menuItems.sortOrder), asc(menuItems.name));
-    return {
-      categories: cats.map((c) => ({ id: c.id, name: c.name, station: c.station, sortOrder: c.sortOrder, isActive: c.isActive })),
-      items: items
-        .filter((i) => all || activeCats.has(i.categoryId))
-        .map((i) => ({ id: i.id, categoryId: i.categoryId, name: i.name, station: i.station, price: i.price, sortOrder: i.sortOrder, isActive: i.isActive })),
-    };
-  });
+  app.get<{ Querystring: { all?: string } }>('/pos/menu', { config: { anyPermission: POS_ANY } }, async (req): Promise<MenuResponse> =>
+    loadMenu(db, req.auth!.outletId, req.query.all === '1' && req.auth!.isOwner),
+  );
 
   app.post('/pos/menu/categories', OWNER, async (req, reply) => {
     const input = parse(menuCategoryCreateSchema, req.body);

@@ -2,6 +2,7 @@
  * Skema database.
  * - Fase 0 (inti: outlet, akun, akses, sesi, perangkat, audit, pengaturan): docs/analisis/04-erd-database.md §1.
  * - Fase 1 (POS: meja, menu, tagihan, pesanan, pembayaran, Quick Switch PIN): §2 di dokumen yang sama.
+ * - Fase 2 (Tablet POS offline: kunci perangkat, event sinkron): §3 di dokumen yang sama.
  *
  * Aturan:
  * - ID = UUIDv7 dibuat di aplikasi.
@@ -141,7 +142,7 @@ export const approvalGrants = pgTable(
   (t) => [uniqueIndex('approval_grants_active_uq').on(t.userId, t.scope).where(sql`${t.revokedAt} is null`)],
 );
 
-/** Perangkat terdaftar (Tablet POS). Dipakai penuh mulai Fase 2. */
+/** Perangkat terdaftar (Tablet POS bersama). Satu per outlet boleh menjadi Tablet POS offline (Fase 2). */
 export const devices = pgTable(
   'devices',
   {
@@ -151,7 +152,15 @@ export const devices = pgTable(
     isOfflinePos: boolean('is_offline_pos').notNull().default(false),
     deviceTokenHash: text('device_token_hash'),
     registeredBy: uuid('registered_by').references(() => users.id),
+    /** Huruf nomor tagihan dari tablet ini (261213-A007). Tidak pernah dipakai ulang. */
+    billPrefix: text('bill_prefix').notNull(),
     lastSyncAt: ts('last_sync_at'),
+    /** Nomor urut event tertinggi dari tablet ini yang sudah disimpan server. */
+    lastSeq: bigint('last_seq', { mode: 'number' }).notNull().default(0),
+    /** Laporan tablet saat sinkron terakhir: jumlah event yang belum terkirim. */
+    pendingCount: integer('pending_count'),
+    appVersion: text('app_version'),
+    lastSyncError: text('last_sync_error'),
     createdAt: ts('created_at').notNull().defaultNow(),
     revokedAt: ts('revoked_at'),
   },
@@ -160,6 +169,7 @@ export const devices = pgTable(
       .on(t.outletId)
       .where(sql`${t.isOfflinePos} and ${t.revokedAt} is null`),
     uniqueIndex('devices_token_uq').on(t.deviceTokenHash),
+    uniqueIndex('devices_bill_prefix_uq').on(t.outletId, t.billPrefix),
   ],
 );
 
@@ -576,4 +586,64 @@ export const deviceUserPins = pgTable(
     lastUsedAt: ts('last_used_at'),
   },
   (t) => [primaryKey({ columns: [t.deviceId, t.userId] })],
+);
+
+// ---------------- Fase 2: Tablet POS offline & sinkronisasi ----------------
+
+/**
+ * Kunci rahasia per pengguna per Tablet POS. Tablet menyimpannya terkunci dengan PIN pengguna,
+ * lalu menandatangani setiap event offline. Server memeriksa tanda tangan itu.
+ */
+export const deviceUserKeys = pgTable(
+  'device_user_keys',
+  {
+    deviceId: uuid('device_id').notNull().references(() => devices.id),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    secret: text('secret').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    lastUsedAt: ts('last_used_at'),
+  },
+  (t) => [primaryKey({ columns: [t.deviceId, t.userId] })],
+);
+
+/**
+ * Semua event dari Tablet POS yang pernah diterima server (doc 03 §4).
+ * id = kunci idempoten. Tidak boleh dihapus; isi event tidak boleh diubah (trigger migrasi 0005).
+ */
+export const posSyncEvents = pgTable(
+  'pos_sync_events',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    deviceId: uuid('device_id').notNull().references(() => devices.id),
+    seq: bigint('seq', { mode: 'number' }).notNull(),
+    type: text('type').notNull(),
+    streamKey: text('stream_key').notNull(),
+    actorUserId: uuid('actor_user_id'),
+    deviceTime: ts('device_time'),
+    clockOffsetMs: bigint('clock_offset_ms', { mode: 'number' }),
+    /** Waktu aksi yang dipakai di data transaksi: jam tablet + koreksi selisih jam server. */
+    effectiveAt: ts('effective_at'),
+    offline: boolean('offline').notNull().default(false),
+    payload: jsonb('payload').notNull(),
+    status: text('status', { enum: ['APPLIED', 'CONFLICT', 'HELD', 'REJECTED', 'DISCARDED'] }).notNull(),
+    code: text('code'),
+    message: text('message'),
+    warnings: jsonb('warnings').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    attempts: integer('attempts').notNull().default(1),
+    receivedAt: ts('received_at').notNull().defaultNow(),
+    processedAt: ts('processed_at').notNull().defaultNow(),
+    appliedAt: ts('applied_at'),
+    resolvedBy: uuid('resolved_by').references(() => users.id),
+    resolvedAt: ts('resolved_at'),
+    resolution: text('resolution', { enum: ['RETRIED', 'FORCED', 'DISCARDED'] }),
+    resolutionNote: text('resolution_note'),
+  },
+  (t) => [
+    index('pos_sync_events_device_seq_idx').on(t.deviceId, t.seq),
+    index('pos_sync_events_stream_idx').on(t.deviceId, t.streamKey, t.seq),
+    index('pos_sync_events_open_idx').on(t.outletId, t.status).where(sql`${t.status} in ('CONFLICT','HELD','REJECTED')`),
+    check('pos_sync_events_status_check', sql`${t.status} in ('APPLIED','CONFLICT','HELD','REJECTED','DISCARDED')`),
+    check('pos_sync_events_resolution_check', sql`${t.resolution} is null or ${t.resolution} in ('RETRIED','FORCED','DISCARDED')`),
+  ],
 );

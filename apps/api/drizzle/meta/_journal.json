@@ -29,6 +29,27 @@
       "when": 1797146763983,
       "tag": "0003_pos_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797160835275,
+      "tag": "0004_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797160848813,
+      "tag": "0005_sync_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797160849588,
+      "tag": "0006_bill_prefix_required",
+      "breakpoints": true
     }
   ]
 }

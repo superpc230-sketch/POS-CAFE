@@ -27,6 +27,23 @@ declare module 'fastify' {
   }
 }
 
+/** Izin peran dan wewenang approval seorang pengguna (Owner: semuanya). */
+export async function loadUserGrants(db: DbOrTx, userId: string, isOwner: boolean): Promise<{ permissions: Set<string>; approvalScopes: Set<string> }> {
+  if (isOwner) return { permissions: new Set(PERMISSION_CODES), approvalScopes: new Set(APPROVAL_SCOPE_CODES) };
+  const [perms, grants] = await Promise.all([
+    db
+      .selectDistinct({ code: rolePermissions.permissionCode })
+      .from(userRoles)
+      .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
+      .where(eq(userRoles.userId, userId)),
+    db
+      .select({ scope: approvalGrants.scope })
+      .from(approvalGrants)
+      .where(and(eq(approvalGrants.userId, userId), isNull(approvalGrants.revokedAt))),
+  ]);
+  return { permissions: new Set(perms.map((p) => p.code)), approvalScopes: new Set(grants.map((g) => g.scope)) };
+}
+
 export async function loadAuthContext(db: DbOrTx, token: string): Promise<AuthContext | null> {
   const rows = await db
     .select({
@@ -54,24 +71,7 @@ export async function loadAuthContext(db: DbOrTx, token: string): Promise<AuthCo
   const row = rows[0];
   if (!row) return null;
 
-  let permissionCodes: string[];
-  let scopes: string[];
-  if (row.isOwner) {
-    permissionCodes = [...PERMISSION_CODES];
-    scopes = [...APPROVAL_SCOPE_CODES];
-  } else {
-    const perms = await db
-      .selectDistinct({ code: rolePermissions.permissionCode })
-      .from(userRoles)
-      .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
-      .where(eq(userRoles.userId, row.userId));
-    permissionCodes = perms.map((p) => p.code);
-    const grants = await db
-      .select({ scope: approvalGrants.scope })
-      .from(approvalGrants)
-      .where(and(eq(approvalGrants.userId, row.userId), isNull(approvalGrants.revokedAt)));
-    scopes = grants.map((g) => g.scope);
-  }
+  const { permissions, approvalScopes } = await loadUserGrants(db, row.userId, row.isOwner);
 
   // Perbarui "terakhir aktif" paling sering sekali per menit.
   if (Date.now() - row.lastSeenAt.getTime() > 60_000) {
@@ -87,8 +87,8 @@ export async function loadAuthContext(db: DbOrTx, token: string): Promise<AuthCo
     displayName: row.displayName,
     isOwner: row.isOwner,
     mustChangeCredential: row.mustChangeCredential,
-    permissions: new Set(permissionCodes),
-    approvalScopes: new Set(scopes),
+    permissions,
+    approvalScopes,
   };
 }
 

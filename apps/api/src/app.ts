@@ -23,6 +23,7 @@ import { posMasterRoutes } from './routes/pos-master';
 import { posOrderRoutes } from './routes/pos-orders';
 import { posReportRoutes } from './routes/pos-reports';
 import { deviceRoutes } from './routes/devices';
+import { posSyncRoutes } from './routes/pos-sync';
 
 export type Access = 'public' | 'user' | 'owner';
 
@@ -148,6 +149,7 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
       await api.register(posOrderRoutes, deps);
       await api.register(posReportRoutes, deps);
       await api.register(deviceRoutes, deps);
+      await api.register(posSyncRoutes, deps);
     },
     { prefix: '/api' },
   );

@@ -16,6 +16,9 @@ export interface DeviceContext {
   id: string;
   name: string;
   outletId: string;
+  /** Tablet yang boleh bekerja offline (Fase 2). */
+  isOfflinePos: boolean;
+  billPrefix: string;
 }
 
 declare module 'fastify' {
@@ -26,7 +29,7 @@ declare module 'fastify' {
 
 export async function loadDevice(db: DbOrTx, token: string): Promise<DeviceContext | null> {
   const [row] = await db
-    .select({ id: devices.id, name: devices.name, outletId: devices.outletId })
+    .select({ id: devices.id, name: devices.name, outletId: devices.outletId, isOfflinePos: devices.isOfflinePos, billPrefix: devices.billPrefix })
     .from(devices)
     .where(and(eq(devices.deviceTokenHash, hashToken(token)), isNull(devices.revokedAt)))
     .limit(1);

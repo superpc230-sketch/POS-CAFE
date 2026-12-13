@@ -3,7 +3,7 @@
  * Tanggal memakai hari lokal cafe (zona waktu outlet).
  */
 import type { FastifyPluginAsync } from 'fastify';
-import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import {
   localDateSchema,
@@ -14,9 +14,10 @@ import {
   type Station,
 } from '@pos/shared';
 import type { Deps } from '../app';
-import { diningTables, itemCancellations, orderItems, payments, tableSessions } from '../db/schema';
+import { devices, diningTables, itemCancellations, orderItems, payments, tableSessions } from '../db/schema';
 import { badRequest } from '../lib/errors';
 import { outletTimezone, placeLabel, userNames } from '../lib/pos';
+import { openIssueCounts } from '../lib/pos-sync';
 
 export function localToday(tz: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -131,6 +132,13 @@ export const posReportRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => 
       .innerJoin(tableSessions, eq(tableSessions.id, itemCancellations.sessionId))
       .where(and(eq(tableSessions.outletId, outletId), inLocalDays(itemCancellations.at, date, date, tz)));
 
+    const tabletRows = await db
+      .select({ id: devices.id, name: devices.name, isOfflinePos: devices.isOfflinePos, lastSyncAt: devices.lastSyncAt, pendingCount: devices.pendingCount, lastError: devices.lastSyncError })
+      .from(devices)
+      .where(and(eq(devices.outletId, outletId), isNull(devices.revokedAt)))
+      .orderBy(desc(devices.isOfflinePos), devices.createdAt);
+    const issues = await openIssueCounts(db, outletId);
+
     const n = (v: unknown) => Number(v ?? 0);
     return {
       date,
@@ -140,6 +148,15 @@ export const posReportRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => 
       stations: stations.map((s) => ({ station: s.station as Station, qty: n(s.qty), amount: n(s.amount) })),
       topItems: top.map((t) => ({ name: t.name, qty: n(t.qty), amount: n(t.amount) })),
       cancellations: { count: n(cx?.count), value: n(cx?.value), afterDone: n(cx?.afterDone) },
+      tablets: tabletRows.map((t) => ({
+        id: t.id,
+        name: t.name,
+        isOfflinePos: t.isOfflinePos,
+        lastSyncAt: t.lastSyncAt?.toISOString() ?? null,
+        pendingCount: t.pendingCount,
+        openIssues: issues.get(t.id) ?? 0,
+        lastError: t.lastError,
+      })),
     };
   });
 

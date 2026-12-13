@@ -2,13 +2,13 @@
  * Logika inti POS di server. Semua total dihitung ulang di sini dari item + diskon + pajak;
  * angka dari tablet hanya dibandingkan (docs/analisis/04-erd-database.md §2).
  */
-import type { FastifyRequest } from 'fastify';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import {
   basisPointsToPercent,
   computeBill,
   formatRupiah,
   paymentSummary,
+  recomputeDetail,
   type BillTotals,
   type DiscountKind,
   type PaymentMethod,
@@ -33,6 +33,7 @@ import {
 } from '../db/schema';
 import { conflict, notFound } from './errors';
 import { writeAudit } from './audit';
+import type { Actor } from './actor';
 
 export type SessionRow = typeof tableSessions.$inferSelect;
 
@@ -97,7 +98,7 @@ export async function refreshTotals(tx: Tx, s: SessionRow): Promise<BillTotals> 
  * Tutup sesi menjadi LUNAS bila pembayaran TERVERIFIKASI sudah sama dengan total
  * dan tidak ada QRIS yang masih menunggu (Blueprint §4.4). Mengembalikan true bila ditutup.
  */
-export async function trySettle(tx: Tx, req: FastifyRequest, s: SessionRow, opts: { allowZero?: boolean } = {}): Promise<boolean> {
+export async function trySettle(tx: Tx, a: Actor, s: SessionRow, opts: { allowZero?: boolean } = {}): Promise<boolean> {
   const t = await sessionTotals(tx, s);
   const activeQty = t.lines.reduce((n, l) => n + l.activeQty, 0);
   if (activeQty === 0) return false;
@@ -105,22 +106,21 @@ export async function trySettle(tx: Tx, req: FastifyRequest, s: SessionRow, opts
   const pays = await tx.select().from(payments).where(eq(payments.sessionId, s.id));
   const sum = paymentSummary(t.total, pays);
   if (!sum.isFullyPaid) return false;
-  const now = new Date();
   await tx
     .update(tableSessions)
     .set({
       status: 'PAID',
-      closedAt: now,
-      closedBy: req.auth!.userId,
+      closedAt: a.at,
+      closedBy: a.userId,
       subtotal: t.subtotal,
       discountTotal: t.discountTotal,
       taxAmount: t.taxAmount,
       total: t.total,
-      updatedAt: now,
+      updatedAt: new Date(),
     })
     .where(eq(tableSessions.id, s.id));
   const verified = pays.filter((p) => p.status === 'VERIFIED');
-  await writeAudit(tx, req, {
+  await writeAudit(tx, a, {
     action: 'pos.session.paid',
     entityType: 'table_session',
     entityId: s.id,
@@ -169,38 +169,51 @@ export function placeLabel(kind: string, tableCode: string | null, customerName:
 
 /** Detail lengkap satu tagihan untuk layar POS, riwayat, dan struk. */
 export async function sessionDetail(db: DbOrTx, sessionId: string, outletId: string): Promise<SessionDetail> {
-  const [s] = await db
+  const [d] = await sessionDetails(db, outletId, [sessionId]);
+  if (!d) throw notFound('Tagihan tidak ditemukan.');
+  return d;
+}
+
+/**
+ * Detail banyak tagihan sekaligus (jumlah query tetap, tidak bergantung jumlah tagihan).
+ * Angka turunan (total, diskon, sisa bayar) dihitung dengan recomputeDetail yang sama dengan tablet.
+ */
+export async function sessionDetails(db: DbOrTx, outletId: string, sessionIds: readonly string[]): Promise<SessionDetail[]> {
+  const ids = [...new Set(sessionIds)];
+  if (ids.length === 0) return [];
+  const sessions = await db
     .select()
     .from(tableSessions)
-    .where(and(eq(tableSessions.id, sessionId), eq(tableSessions.outletId, outletId)));
-  if (!s) throw notFound('Tagihan tidak ditemukan.');
-
-  const [table] = s.tableId
-    ? await db
-        .select({ id: diningTables.id, code: diningTables.code, floorName: floors.name })
-        .from(diningTables)
-        .innerJoin(floors, eq(floors.id, diningTables.floorId))
-        .where(eq(diningTables.id, s.tableId))
-    : [];
-  const batches = await db.select().from(orderBatches).where(eq(orderBatches.sessionId, s.id)).orderBy(asc(orderBatches.batchNo));
-  const items = await db.select().from(orderItems).where(eq(orderItems.sessionId, s.id)).orderBy(asc(orderItems.createdAt), asc(orderItems.lineNo));
-  const cancels = await db.select().from(itemCancellations).where(eq(itemCancellations.sessionId, s.id)).orderBy(asc(itemCancellations.at));
-  const discs = await db.select().from(billDiscounts).where(eq(billDiscounts.sessionId, s.id)).orderBy(asc(billDiscounts.createdAt));
-  const pays = await db.select().from(payments).where(eq(payments.sessionId, s.id)).orderBy(asc(payments.createdAt));
-  const moves = await db.select().from(tableSessionMoves).where(eq(tableSessionMoves.sessionId, s.id)).orderBy(asc(tableSessionMoves.movedAt));
+    .where(and(inArray(tableSessions.id, ids), eq(tableSessions.outletId, outletId)));
+  if (sessions.length === 0) return [];
+  const sids = sessions.map((s) => s.id);
+  const tableIdsOfSessions = sessions.map((s) => s.tableId).filter((x): x is string => !!x);
+  const [tables, batches, items, cancels, discs, pays, moves, prints] = await Promise.all([
+    tableIdsOfSessions.length
+      ? db
+          .select({ id: diningTables.id, code: diningTables.code, floorName: floors.name })
+          .from(diningTables)
+          .innerJoin(floors, eq(floors.id, diningTables.floorId))
+          .where(inArray(diningTables.id, tableIdsOfSessions))
+      : Promise.resolve([]),
+    db.select().from(orderBatches).where(inArray(orderBatches.sessionId, sids)).orderBy(asc(orderBatches.batchNo)),
+    db.select().from(orderItems).where(inArray(orderItems.sessionId, sids)).orderBy(asc(orderItems.createdAt), asc(orderItems.lineNo)),
+    db.select().from(itemCancellations).where(inArray(itemCancellations.sessionId, sids)).orderBy(asc(itemCancellations.at), asc(itemCancellations.id)),
+    db.select().from(billDiscounts).where(inArray(billDiscounts.sessionId, sids)).orderBy(asc(billDiscounts.createdAt), asc(billDiscounts.id)),
+    db.select().from(payments).where(inArray(payments.sessionId, sids)).orderBy(asc(payments.createdAt), asc(payments.id)),
+    db.select().from(tableSessionMoves).where(inArray(tableSessionMoves.sessionId, sids)).orderBy(asc(tableSessionMoves.movedAt), asc(tableSessionMoves.id)),
+    db.select().from(receiptPrints).where(inArray(receiptPrints.sessionId, sids)).orderBy(asc(receiptPrints.printedAt), asc(receiptPrints.id)),
+  ]);
   const itemIds = items.map((i) => i.id);
   const checks = itemIds.length
-    ? await db.select().from(orderItemChecks).where(inArray(orderItemChecks.orderItemId, itemIds)).orderBy(asc(orderItemChecks.at))
+    ? await db.select().from(orderItemChecks).where(inArray(orderItemChecks.orderItemId, itemIds)).orderBy(asc(orderItemChecks.at), asc(orderItemChecks.id))
     : [];
-  const prints = await db.select().from(receiptPrints).where(eq(receiptPrints.sessionId, s.id)).orderBy(asc(receiptPrints.printedAt));
-  const tableIds = [...new Set(moves.flatMap((m) => [m.fromTableId, m.toTableId]).filter((x): x is string => !!x))];
+  const moveTableIds = [...new Set(moves.flatMap((m) => [m.fromTableId, m.toTableId]).filter((x): x is string => !!x))];
   const tableCodes = new Map(
-    tableIds.length ? (await db.select({ id: diningTables.id, code: diningTables.code }).from(diningTables).where(inArray(diningTables.id, tableIds))).map((t) => [t.id, t.code]) : [],
+    moveTableIds.length ? (await db.select({ id: diningTables.id, code: diningTables.code }).from(diningTables).where(inArray(diningTables.id, moveTableIds))).map((t) => [t.id, t.code]) : [],
   );
-
   const names = await userNames(db, [
-    s.openedBy,
-    s.closedBy,
+    ...sessions.flatMap((s) => [s.openedBy, s.closedBy]),
     ...batches.map((b) => b.sentBy),
     ...items.map((i) => i.doneBy),
     ...cancels.map((c) => c.cancelledBy),
@@ -211,133 +224,135 @@ export async function sessionDetail(db: DbOrTx, sessionId: string, outletId: str
     ...prints.map((p) => p.printedBy),
   ]);
   const name = (id: string | null) => (id ? (names.get(id) ?? null) : null);
-
-  const totals = computeBill(
-    items.map((i) => ({ id: i.id, qty: i.qty, cancelledQty: i.cancelledQty, unitPrice: i.unitPriceSnapshot })),
-    discs.filter((d) => d.status === 'ACTIVE').map((d) => ({ id: d.id, orderItemId: d.orderItemId, kind: d.kind, value: d.value })),
-    { enabled: s.taxEnabled, basisPoints: s.taxBasisPoints, base: s.taxBase },
-  );
-  const lineMap = new Map(totals.lines.map((l) => [l.id, l]));
-  const discAmount = new Map(totals.discounts.map((d) => [d.id, d.amount]));
-  const batchMap = new Map(batches.map((b) => [b.id, b]));
-  const itemName = new Map(items.map((i) => [i.id, i.nameSnapshot]));
-  const pay = paymentSummary(totals.total, pays);
-
-  return {
-    id: s.id,
-    billNo: s.billNo,
-    kind: s.kind,
-    status: s.status,
-    table: table ?? null,
-    customerName: s.customerName,
-    guestCount: s.guestCount,
-    openedAt: s.openedAt.toISOString(),
-    openedByName: name(s.openedBy),
-    closedAt: iso(s.closedAt),
-    closedByName: name(s.closedBy),
-    cancelReason: s.cancelReason,
-    tax: { enabled: s.taxEnabled, name: s.taxName, ratePercent: basisPointsToPercent(s.taxBasisPoints), base: s.taxBase as TaxBase },
-    batches: batches.map((b) => ({ id: b.id, batchNo: b.batchNo, sentAt: b.sentAt.toISOString(), sentByName: name(b.sentBy) })),
-    items: items.map((i) => {
-      const l = lineMap.get(i.id)!;
-      const b = batchMap.get(i.batchId)!;
-      return {
-        id: i.id,
-        batchId: i.batchId,
-        batchNo: b.batchNo,
-        menuItemId: i.menuItemId,
-        name: i.nameSnapshot,
-        unitPrice: i.unitPriceSnapshot,
-        qty: i.qty,
-        cancelledQty: i.cancelledQty,
-        activeQty: l.activeQty,
-        station: i.station,
-        note: i.note,
-        isDone: i.isDone,
-        doneAt: iso(i.doneAt),
-        doneByName: name(i.doneBy),
-        sentAt: b.sentAt.toISOString(),
-        gross: l.gross,
-        discount: l.discount,
-        net: l.net,
-      };
-    }),
-    cancellations: cancels.map((c) => ({
-      id: c.id,
-      orderItemId: c.orderItemId,
-      itemName: itemName.get(c.orderItemId) ?? '',
-      qty: c.qty,
-      reasonCode: c.reasonCode as SessionDetail['cancellations'][number]['reasonCode'],
-      note: c.note,
-      wasDone: c.wasDone,
-      value: c.valueSnapshot,
-      byName: name(c.cancelledBy),
-      at: c.at.toISOString(),
-    })),
-    discounts: discs.map((d) => ({
-      id: d.id,
-      orderItemId: d.orderItemId,
-      itemName: d.orderItemId ? (itemName.get(d.orderItemId) ?? null) : null,
-      kind: d.kind as DiscountKind,
-      value: d.kind === 'PERCENT' ? basisPointsToPercent(d.value) : d.value,
-      amount: d.status === 'ACTIVE' ? (discAmount.get(d.id) ?? 0) : 0,
-      reason: d.reason,
-      byName: name(d.createdBy),
-      at: d.createdAt.toISOString(),
-      status: d.status,
-      removedByName: name(d.removedBy),
-      removedAt: iso(d.removedAt),
-      removeReason: d.removeReason,
-    })),
-    payments: pays.map((p) => ({
-      id: p.id,
-      method: p.method as PaymentMethod,
-      amount: p.amount,
-      cashReceived: p.cashReceived,
-      change: p.changeGiven,
-      status: p.status,
-      reference: p.reference,
-      recordedByName: name(p.recordedBy),
-      createdAt: p.createdAt.toISOString(),
-      verifiedByName: name(p.verifiedBy),
-      verifiedAt: iso(p.verifiedAt),
-      cancelledByName: name(p.cancelledBy),
-      cancelledAt: iso(p.cancelledAt),
-      cancelReason: p.cancelReason,
-    })),
-    moves: moves.map((m) => ({
-      id: m.id,
-      fromTableCode: m.fromTableId ? (tableCodes.get(m.fromTableId) ?? null) : null,
-      toTableCode: m.toTableId ? (tableCodes.get(m.toTableId) ?? null) : null,
-      byName: name(m.movedBy),
-      at: m.movedAt.toISOString(),
-    })),
-    checks: checks.map((c) => ({
-      id: c.id,
-      orderItemId: c.orderItemId,
-      itemName: itemName.get(c.orderItemId) ?? '',
-      checked: c.checked,
-      byName: name(c.actorUserId),
-      at: c.at.toISOString(),
-    })),
-    prints: prints.map((p) => ({ id: p.id, kind: p.kind, isReprint: p.isReprint, byName: name(p.printedBy), at: p.printedAt.toISOString() })),
-    totals: {
-      subtotal: totals.subtotal,
-      itemDiscount: totals.itemDiscount,
-      billDiscount: totals.billDiscount,
-      discountTotal: totals.discountTotal,
-      taxAmount: totals.taxAmount,
-      total: totals.total,
-      cancelledValue: totals.cancelledValue,
-    },
-    payment: {
-      verified: pay.verified,
-      pending: pay.pending,
-      remaining: pay.remaining,
-      unpaid: pay.unpaid,
-      changeGiven: pays.filter((p) => p.status === 'VERIFIED').reduce((n, p) => n + (p.changeGiven ?? 0), 0),
-    },
+  const tableById = new Map(tables.map((t) => [t.id, t]));
+  const by = <T extends { sessionId: string }>(rows: T[]) => {
+    const m = new Map<string, T[]>();
+    for (const r of rows) m.set(r.sessionId, [...(m.get(r.sessionId) ?? []), r]);
+    return m;
   };
+  const batchesBy = by(batches);
+  const itemsBy = by(items);
+  const cancelsBy = by(cancels);
+  const discsBy = by(discs);
+  const paysBy = by(pays);
+  const movesBy = by(moves);
+  const printsBy = by(prints);
+  const itemSession = new Map(items.map((i) => [i.id, i.sessionId]));
+  const checksBy = new Map<string, typeof checks>();
+  for (const c of checks) {
+    const sid = itemSession.get(c.orderItemId)!;
+    checksBy.set(sid, [...(checksBy.get(sid) ?? []), c]);
+  }
+
+  const order = new Map(ids.map((id, i) => [id, i]));
+  return sessions
+    .sort((a, b) => order.get(a.id)! - order.get(b.id)!)
+    .map((s) => {
+      const sBatches = batchesBy.get(s.id) ?? [];
+      const sItems = itemsBy.get(s.id) ?? [];
+      const batchMap = new Map(sBatches.map((b) => [b.id, b]));
+      const itemName = new Map(sItems.map((i) => [i.id, i.nameSnapshot]));
+      return recomputeDetail({
+        id: s.id,
+        billNo: s.billNo,
+        kind: s.kind,
+        status: s.status,
+        table: s.tableId ? (tableById.get(s.tableId) ?? null) : null,
+        customerName: s.customerName,
+        guestCount: s.guestCount,
+        openedAt: s.openedAt.toISOString(),
+        openedByName: name(s.openedBy),
+        closedAt: iso(s.closedAt),
+        closedByName: name(s.closedBy),
+        cancelReason: s.cancelReason,
+        tax: { enabled: s.taxEnabled, name: s.taxName, ratePercent: basisPointsToPercent(s.taxBasisPoints), base: s.taxBase as TaxBase },
+        batches: sBatches.map((b) => ({ id: b.id, batchNo: b.batchNo, sentAt: b.sentAt.toISOString(), sentByName: name(b.sentBy) })),
+        items: sItems.map((i) => {
+          const b = batchMap.get(i.batchId)!;
+          return {
+            id: i.id,
+            batchId: i.batchId,
+            batchNo: b.batchNo,
+            menuItemId: i.menuItemId,
+            name: i.nameSnapshot,
+            unitPrice: i.unitPriceSnapshot,
+            qty: i.qty,
+            cancelledQty: i.cancelledQty,
+            activeQty: 0,
+            station: i.station,
+            note: i.note,
+            isDone: i.isDone,
+            doneAt: iso(i.doneAt),
+            doneByName: name(i.doneBy),
+            sentAt: b.sentAt.toISOString(),
+            gross: 0,
+            discount: 0,
+            net: 0,
+          };
+        }),
+        cancellations: (cancelsBy.get(s.id) ?? []).map((c) => ({
+          id: c.id,
+          orderItemId: c.orderItemId,
+          itemName: itemName.get(c.orderItemId) ?? '',
+          qty: c.qty,
+          reasonCode: c.reasonCode as SessionDetail['cancellations'][number]['reasonCode'],
+          note: c.note,
+          wasDone: c.wasDone,
+          value: c.valueSnapshot,
+          byName: name(c.cancelledBy),
+          at: c.at.toISOString(),
+        })),
+        discounts: (discsBy.get(s.id) ?? []).map((d) => ({
+          id: d.id,
+          orderItemId: d.orderItemId,
+          itemName: d.orderItemId ? (itemName.get(d.orderItemId) ?? null) : null,
+          kind: d.kind as DiscountKind,
+          value: d.kind === 'PERCENT' ? basisPointsToPercent(d.value) : d.value,
+          amount: 0,
+          reason: d.reason,
+          byName: name(d.createdBy),
+          at: d.createdAt.toISOString(),
+          status: d.status,
+          removedByName: name(d.removedBy),
+          removedAt: iso(d.removedAt),
+          removeReason: d.removeReason,
+        })),
+        payments: (paysBy.get(s.id) ?? []).map((p) => ({
+          id: p.id,
+          method: p.method as PaymentMethod,
+          amount: p.amount,
+          cashReceived: p.cashReceived,
+          change: p.changeGiven,
+          status: p.status,
+          reference: p.reference,
+          recordedByName: name(p.recordedBy),
+          createdAt: p.createdAt.toISOString(),
+          verifiedByName: name(p.verifiedBy),
+          verifiedAt: iso(p.verifiedAt),
+          cancelledByName: name(p.cancelledBy),
+          cancelledAt: iso(p.cancelledAt),
+          cancelReason: p.cancelReason,
+        })),
+        moves: (movesBy.get(s.id) ?? []).map((m) => ({
+          id: m.id,
+          fromTableCode: m.fromTableId ? (tableCodes.get(m.fromTableId) ?? null) : null,
+          toTableCode: m.toTableId ? (tableCodes.get(m.toTableId) ?? null) : null,
+          byName: name(m.movedBy),
+          at: m.movedAt.toISOString(),
+        })),
+        checks: (checksBy.get(s.id) ?? []).map((c) => ({
+          id: c.id,
+          orderItemId: c.orderItemId,
+          itemName: itemName.get(c.orderItemId) ?? '',
+          checked: c.checked,
+          byName: name(c.actorUserId),
+          at: c.at.toISOString(),
+        })),
+        prints: (printsBy.get(s.id) ?? []).map((p) => ({ id: p.id, kind: p.kind, isReprint: p.isReprint, byName: name(p.printedBy), at: p.printedAt.toISOString() })),
+        totals: { subtotal: 0, itemDiscount: 0, billDiscount: 0, discountTotal: 0, taxAmount: 0, total: 0, cancelledValue: 0 },
+        payment: { verified: 0, pending: 0, remaining: 0, unpaid: 0, changeGiven: 0 },
+      });
+    });
 }
 
 /** Error asli dari Postgres (Drizzle membungkusnya di `cause`). */

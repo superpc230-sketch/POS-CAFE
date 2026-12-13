@@ -10,9 +10,9 @@
  */
 import type { FastifyPluginAsync } from 'fastify';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
-import { deviceRegisterSchema, pinSetSchema, quickSwitchLoginSchema, type DeviceRow, type QuickSwitchStatus } from '@pos/shared';
+import { deviceRegisterSchema, pinSetSchema, quickSwitchLoginSchema, resumeSchema, type DeviceRow, type QuickSwitchStatus } from '@pos/shared';
 import type { Deps } from '../app';
-import { authSessions, deviceUserPins, devices, users } from '../db/schema';
+import { authSessions, deviceUserKeys, deviceUserPins, devices, users } from '../db/schema';
 import { AppError, badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors';
 import { newId } from '../lib/ids';
 import { parse } from '../lib/validate';
@@ -22,6 +22,8 @@ import { hashToken, newSessionToken } from '../lib/tokens';
 import { userNames } from '../lib/pos';
 import { clearDeviceCookie, setDeviceCookie } from '../auth/devices';
 import { createSession } from '../auth/sessions';
+import { challengeValid, ensureDeviceKey, findDeviceKey, newChallenge, verifyResume } from '../lib/device-keys';
+import { openIssueCounts } from '../lib/pos-sync';
 
 export const PIN_MAX_FAILS = 5;
 export const PIN_LOCK_BASE_MINUTES = 5;
@@ -46,6 +48,7 @@ export const deviceRoutes: FastifyPluginAsync<Deps> = async (app, { db, config }
       .where(eq(devices.outletId, req.auth!.outletId))
       .orderBy(asc(devices.createdAt));
     const names = await userNames(db, rows.map((r) => r.d.registeredBy));
+    const issues = await openIssueCounts(db, req.auth!.outletId);
     return rows.map(({ d, pinUserCount }) => ({
       id: d.id,
       name: d.name,
@@ -54,6 +57,13 @@ export const deviceRoutes: FastifyPluginAsync<Deps> = async (app, { db, config }
       revokedAt: d.revokedAt?.toISOString() ?? null,
       current: req.device?.id === d.id,
       pinUserCount,
+      billPrefix: d.billPrefix,
+      isOfflinePos: d.isOfflinePos && !d.revokedAt,
+      lastSyncAt: d.lastSyncAt?.toISOString() ?? null,
+      pendingCount: d.pendingCount,
+      openIssues: issues.get(d.id) ?? 0,
+      appVersion: d.appVersion,
+      lastSyncError: d.lastSyncError,
     }));
   });
 
@@ -63,11 +73,26 @@ export const deviceRoutes: FastifyPluginAsync<Deps> = async (app, { db, config }
     if (req.device) throw conflict('ALREADY_REGISTERED', `Perangkat ini sudah terdaftar sebagai "${req.device.name}".`);
     const token = newSessionToken();
     const id = newId();
+    const outletId = req.auth!.outletId;
     await db.transaction(async (tx) => {
-      await tx.insert(devices).values({ id, outletId: req.auth!.outletId, name: input.name, deviceTokenHash: hashToken(token), registeredBy: req.auth!.userId });
+      // Huruf nomor tagihan berikutnya (A, B, …) dan peran Tablet POS offline bila belum ada (PROPOSED).
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`devices:${outletId}`}))`);
+      const [{ n, hasOffline }] = (await tx.execute(
+        sql`select count(*)::int + 1 as n, bool_or(is_offline_pos and revoked_at is null) as "hasOffline" from devices where outlet_id = ${outletId}`,
+      )) as unknown as [{ n: number; hasOffline: boolean | null }];
+      const [{ prefix }] = (await tx.execute(sql`select device_bill_prefix(${n}::int) as prefix`)) as unknown as [{ prefix: string }];
+      await tx.insert(devices).values({
+        id,
+        outletId,
+        name: input.name,
+        deviceTokenHash: hashToken(token),
+        registeredBy: req.auth!.userId,
+        billPrefix: prefix,
+        isOfflinePos: !hasOffline,
+      });
       // Sesi Owner yang sedang dipakai sekarang ikut ditautkan ke perangkat ini.
       await tx.update(authSessions).set({ deviceId: id }).where(eq(authSessions.id, req.auth!.sessionId));
-      await writeAudit(tx, req, { action: 'device.registered', entityType: 'device', entityId: id, after: { name: input.name } });
+      await writeAudit(tx, req, { action: 'device.registered', entityType: 'device', entityId: id, after: { name: input.name, billPrefix: prefix, offlinePos: !hasOffline } });
     });
     setDeviceCookie(reply, token, config.cookieSecure);
     reply.status(201);
@@ -94,9 +119,37 @@ export const deviceRoutes: FastifyPluginAsync<Deps> = async (app, { db, config }
         .returning({ id: authSessions.id });
       await tx.update(authSessions).set({ deviceId: null }).where(eq(authSessions.id, req.auth!.sessionId));
       await tx.delete(deviceUserPins).where(eq(deviceUserPins.deviceId, d.id));
+      await tx.delete(deviceUserKeys).where(eq(deviceUserKeys.deviceId, d.id));
       await writeAudit(tx, req, { action: 'device.revoked', entityType: 'device', entityId: d.id, after: { name: d.name, sessionsRevoked: res.length } });
     });
     if (wasCurrent) clearDeviceCookie(reply, config.cookieSecure);
+    return { ok: true };
+  });
+
+  /**
+   * Pilih tablet yang boleh bekerja saat internet mati (hanya satu per outlet, PROPOSED).
+   * Tablet lama tetap boleh mengirim sisa antreannya.
+   */
+  app.post<{ Params: { id: string } }>('/devices/:id/offline-pos', { config: { access: 'owner' } }, async (req) => {
+    const outletId = req.auth!.outletId;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`devices:${outletId}`}))`);
+      const rows = await tx.select().from(devices).where(eq(devices.outletId, outletId)).for('update');
+      const target = rows.find((r) => r.id === req.params.id);
+      if (!target) throw notFound('Perangkat tidak ditemukan.');
+      if (target.revokedAt) throw badRequest('DEVICE_REVOKED', 'Perangkat ini sudah dicabut.');
+      if (target.isOfflinePos) return;
+      const previous = rows.find((r) => r.isOfflinePos && !r.revokedAt);
+      if (previous) await tx.update(devices).set({ isOfflinePos: false }).where(eq(devices.id, previous.id));
+      await tx.update(devices).set({ isOfflinePos: true }).where(eq(devices.id, target.id));
+      await writeAudit(tx, req, {
+        action: 'device.offline_pos.set',
+        entityType: 'device',
+        entityId: target.id,
+        before: previous ? { offlinePos: previous.name, pendingCount: previous.pendingCount } : null,
+        after: { offlinePos: target.name },
+      });
+    });
     return { ok: true };
   });
 
@@ -122,7 +175,7 @@ export const deviceRoutes: FastifyPluginAsync<Deps> = async (app, { db, config }
       const hasPin = canUsePin ? list.some((u) => u.userId === req.auth!.userId) : false;
       me = { hasPin, canUsePin };
     }
-    return { device: device ? { id: device.id, name: device.name } : null, users: list, me };
+    return { device: device ? { id: device.id, name: device.name, isOfflinePos: device.isOfflinePos, billPrefix: device.billPrefix } : null, users: list, me };
   });
 
   /** Buat/ganti PIN pribadi untuk tablet ini. Wajib konfirmasi password. */
@@ -221,6 +274,66 @@ export const deviceRoutes: FastifyPluginAsync<Deps> = async (app, { db, config }
         entityType: 'user',
         entityId: row.user.id,
         actorUserId: row.user.id,
+        outletId: device.outletId,
+        after: { device: device.name },
+      });
+    });
+    return { ok: true };
+  });
+
+  // ---------------- Kunci offline & lanjut sesi (Fase 2) ----------------
+
+  /**
+   * Kunci pribadi pengguna untuk Tablet POS offline. Tablet menyimpannya terkunci dengan PIN,
+   * lalu memakainya untuk menandatangani aksi saat offline.
+   */
+  app.post('/quick-switch/key', async (req) => {
+    const auth = req.auth!;
+    const device = req.device;
+    if (!device || !device.isOfflinePos) throw new AppError(403, 'NOT_OFFLINE_POS', 'Kunci offline hanya untuk Tablet POS offline yang dipilih Owner.');
+    if (device.outletId !== auth.outletId) throw forbidden();
+    const key = await db.transaction(async (tx) => {
+      const k = await ensureDeviceKey(tx, device.id, auth.userId);
+      if (k.created) await writeAudit(tx, req, { action: 'device.offline_key.issued', entityType: 'device', entityId: device.id, after: { device: device.name } });
+      return k.secret;
+    });
+    return { deviceId: device.id, userId: auth.userId, deviceKey: key };
+  });
+
+  /** Tantangan sekali pakai (2 menit) untuk melanjutkan sesi server setelah masuk dengan PIN saat offline. */
+  app.post('/quick-switch/challenge', { config: { access: 'public' } }, async (req) => {
+    const device = req.device;
+    if (!device || !device.isOfflinePos) throw new AppError(403, 'NOT_OFFLINE_POS', 'Hanya untuk Tablet POS offline.');
+    return { challenge: newChallenge(device.id) };
+  });
+
+  /**
+   * Pengguna yang masuk dengan PIN saat offline mendapat sesi server lagi begitu internet kembali,
+   * dengan membuktikan bahwa tablet memegang kuncinya (yang hanya terbuka dengan PIN-nya).
+   */
+  app.post('/quick-switch/resume', { config: { access: 'public' } }, async (req, reply) => {
+    const input = parse(resumeSchema, req.body);
+    const device = req.device;
+    if (!device || !device.isOfflinePos) throw new AppError(403, 'NOT_OFFLINE_POS', 'Hanya untuk Tablet POS offline.');
+    if (!challengeValid(device.id, input.challenge)) throw unauthorized('Tantangan kedaluwarsa. Coba lagi.');
+    const [user] = await db.select().from(users).where(eq(users.id, input.userId));
+    const key = user ? await findDeviceKey(db, device.id, user.id) : null;
+    if (!user || !key || user.outletId !== device.outletId || !verifyResume(key, device.id, user.id, input.challenge, input.sig)) {
+      throw unauthorized('Tidak bisa melanjutkan. Masuk dengan PIN atau password.');
+    }
+    if (user.status !== 'ACTIVE') throw new AppError(403, 'ACCOUNT_DISABLED', 'Akun ini dinonaktifkan. Hubungi Owner.');
+    if (user.isOwner || user.mustChangeCredential) throw unauthorized('Akun ini harus masuk dengan password.');
+    await db.transaction(async (tx) => {
+      await tx
+        .update(authSessions)
+        .set({ revokedAt: sql`now()`, revokedBy: user.id, revokeReason: 'QUICK_SWITCH' })
+        .where(and(eq(authSessions.deviceId, device.id), isNull(authSessions.revokedAt)));
+      await createSession(tx, req, reply, user.id, config.sessionTtlDays, config.cookieSecure);
+      await writeAudit(tx, req, {
+        action: 'auth.offline.resume',
+        entityType: 'user',
+        entityId: user.id,
+        actorUserId: user.id,
         outletId: device.outletId,
         after: { device: device.name },
       });

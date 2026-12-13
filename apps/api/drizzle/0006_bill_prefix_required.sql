@@ -1,0 +1,1 @@
+ALTER TABLE "devices" ALTER COLUMN "bill_prefix" SET NOT NULL;
