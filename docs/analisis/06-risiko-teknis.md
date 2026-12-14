@@ -93,6 +93,16 @@ Skala: **Dampak** (Tinggi/Sedang/Rendah) × **Kemungkinan** (Tinggi/Sedang/Renda
 | R50 | **Lupa absen pulang / hari kerja tanpa keterangan menumpuk** sebelum gajian | Rendah | Sedang | Tampil di Beranda dan papan absensi ("Belum absen pulang", "Hari kerja tanpa keterangan"). Hari tanpa keterangan **menahan persetujuan slip**, jadi tidak ada potongan alpa yang terjadi diam-diam |
 | R51 | **Data gaji terbuka di tablet bersama** | Tinggi | Rendah | Server menolak semua permintaan data gaji/kasbon dari perangkat terdaftar, termasuk untuk Owner; menu Gaji & Kasbon dan bagian gaji di Akun Saya disembunyikan. Diuji otomatis (API dan browser) |
 
+## I. Go-live dan pemakaian jangka panjang (ditemukan di Fase 7)
+
+| # | Risiko | Dampak | Kemungkinan | Penanganan |
+|---|---|---|---|---|
+| R52 | **Antrean dapur/bar dan data tablet membesar terus** bila item tagihan lunas tidak pernah dicentang "Selesai" | Sedang | Tinggi | Ditemukan di uji data setahun: layar kasir sempat 5,8 MB dan foto data tablet 12 MB. Sekarang item dari tagihan lunas keluar dari antrean setelah 12 jam (P88); riwayat tagihan tidak berubah. Hasil: layar kasir 21 KB, foto data tablet 44 KB |
+| R53 | **Layar & laporan mendadak lambat setelah pemulihan backup atau pembukuan besar** (statistik database usang) | Sedang | Sedang | `restore.sh` dan `restore-check.sh` memperbarui statistik (`ANALYZE`) setelah pulih; pembukuan jurnal ≥ 5.000 entri juga memperbaruinya. Uji: pembukuan yang tidak ada isinya turun dari 36 detik ke 0,15 detik |
+| R54 | **Pembukuan jurnal lambat setelah server lama mati** (banyak transaksi menunggu dibukukan) | Rendah | Rendah | Jurnal dikirim per kelompok (500 baris), 12× lebih cepat: setahun transaksi ± 20 detik sekali jalan, lalu aman diulang |
+| R55 | **Tablet tidak siap saat hari H** (data offline bisa dihapus browser, jam salah, belum terdaftar, terlalu lambat) | Tinggi | Sedang | Menu **Cek Tablet** di setiap tablet sebelum dipakai (go-live.md §1). Hal yang tidak bisa diperiksa dari sini (tablet asli, printer, VPS) tercatat di go-live.md §0 |
+| R56 | **Server mati di jam ramai** | Tinggi | Rendah | Tablet POS tetap bisa jualan offline (Fase 2). Bila tablet juga bermasalah: nota darurat di kertas lalu dicatat ulang (P94). Target pulih: go-live.md §5 (P93) |
+
 ## Risiko teratas yang paling perlu diperhatikan Owner
 
 1. **R2/R3**: pilih tablet Android dan jangan pernah menghapus data browser di tablet POS.
@@ -102,3 +112,4 @@ Skala: **Dampak** (Tinggi/Sedang/Rendah) × **Kemungkinan** (Tinggi/Sedang/Renda
 5. **R32**: biasakan semua uang yang keluar dari laci dicatat di aplikasi pada saat itu juga.
 6. **R39/R42**: DP baru dianggap masuk setelah dicek di mutasi rekening; isi tarif ekstensi karaoke sebelum karaoke berbayar dipakai.
 7. **R46/R48/R49**: bayar gaji & kasbon lewat transfer; setujui slip setelah bulan selesai; isi aturan telat, potongan tidak hadir, dan tarif lembur supaya hitungan seragam.
+8. **R55**: jalankan **Cek Tablet** di setiap tablet dan **Cek Data** setiap hari setelah closing pada minggu pertama.

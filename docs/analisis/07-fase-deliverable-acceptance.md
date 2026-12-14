@@ -191,7 +191,28 @@ Owner menjawab TBD 10–14 (G22–G26): rentang telat & potongan, lembur, jadwal
 
 ## Fase 7 — Go-live
 
-Uji keamanan, uji backup/restore terakhir, uji performa di tablet asli, simulasi offline seharian, rekonsiliasi audit, pelatihan staf (panduan singkat bergambar), checklist go-live, rencana rollback.
+Fase ini tidak menambah modul baru dan **tidak mengubah struktur database** (tidak ada migrasi). Isinya: menguji semua yang sudah dibangun seperti saat dipakai sungguhan, menambah alat pemeriksaan untuk Owner, dan menyiapkan hari H. Keputusan sementara tercatat sebagai PROPOSED **P88–P95** di [08](08-keputusan-yang-dibutuhkan.md). Checklist hari H dan rencana kembali ke versi lama: [go-live.md](../go-live.md).
+
+| Deliverable | Keterangan |
+|---|---|
+| Uji keamanan | Tes otomatis atas **semua** endpoint API (daftar endpoint dicocokkan dengan aturan aksesnya): tanpa login → 401, tanpa izin → 403, input/ID rusak tidak pernah membuat server error, pesan error tanpa detail internal, header keamanan di setiap respons, cookie HttpOnly + SameSite=Strict + Secure, password & PIN tersimpan sebagai hash Argon2id. Endpoint publik hanya yang memang disengaja |
+| Cek Data (rekonsiliasi) | Menu **Cek Data** (Owner): mencocokkan total tagihan dengan item & pembayaran, stok dengan riwayat mutasi, saldo persediaan & kas laci di jurnal dengan sumbernya, DP, gaji & kasbon, keseimbangan jurnal, dan antrean tablet. Hasil: Cocok / Perlu dicek / Tidak cocok + rincian. Tidak mengubah data. Juga bisa dijalankan di server (`check-data`, kode keluar 1 bila ada yang tidak cocok) |
+| Backup & pemulihan | Pemulihan dibandingkan per tabel (81 tabel) dengan database asal + Cek Data atas hasil pulih. `restore-test.sh` untuk latihan bulanan. Latihan backup → pulih → login berjalan otomatis di CI. Setelah pulih, statistik database diperbarui (`ANALYZE`) supaya layar tidak lambat |
+| Performa | Aplikasi dipecah per halaman (unduhan pertama 1.018 KB → 721 KB). Uji data setahun (`apps/api/scripts/perf-volume.ts`): pembukuan jurnal 12× lebih cepat (dikirim per kelompok), antrean dapur/bar dan foto data tablet tidak lagi membesar terus (item lunas yang tidak dicentang keluar dari antrean setelah 12 jam, P88) |
+| Cek Tablet | Menu **Cek Tablet** (Owner & Tablet POS): penyimpanan, kunci keamanan, aplikasi tersimpan, data offline tidak dihapus otomatis, ruang kosong, koneksi, jam tablet, pendaftaran, data kasir offline, skor kecepatan, ukuran layar. Masing-masing Siap / Perlu dicek / Belum siap + apa yang perlu dilakukan (P90) |
+| Panduan bergambar | Menu **Panduan** (semua akun): langkah singkat bergambar per peran — Semua karyawan, Kasir, Dapur & bar, Stok & gudang, Supervisor, Owner; tiap orang hanya melihat bagian sesuai tugasnya. Gambar dari uji otomatis (data contoh). Versi cetak: [docs/panduan/Panduan-The-Five.md](../panduan/Panduan-The-Five.md) |
+| Checklist & rollback | [go-live.md](../go-live.md): H-7 s.d. H-1, hari H, minggu pertama, kembali ke versi lama (diuji: 8 detik), server mati (nota darurat, P94), kembali ke cara lama, target RPO/RTO (P93) |
+
+**Acceptance Fase 7:** semua lulus tes otomatis (status: dibangun, menunggu pemeriksaan Owner).
+- [x] Uji keamanan menyeluruh. — `apps/api/test/security.test.ts` (13 tes: inventaris endpoint, 401/403 untuk semua endpoint, input rusak tanpa 500, error tanpa bocoran, header, cookie, hash Argon2id)
+- [x] Uji backup/restore terakhir. — `infra/scripts/ci-backup-drill.sh` (CI: backup → pulih ke database baru → 81 tabel identik → Cek Data cocok → login); `infra/scripts/restore-test.sh`; latihan manual: pulih 26 detik, kembali ke versi lama 8 detik
+- [x] Uji performa (tablet lambat & data banyak). — CPU 4× lebih lambat + Wi-Fi 10 Mbps: tambah menu ± 0,13 detik, kirim pesanan ± 0,4 detik. Data setahun (54.750 tagihan, 219.000 item): layar kasir 39 ms (21 KB), foto data tablet 81 ms (44 KB), laporan keuangan setahun 0,25 detik, Cek Data 1,1 detik, pembukuan jurnal pertama 19,6 detik lalu 0,15 detik; `apps/api/test/pos.test.ts` ("item belum dicentang dari tagihan lunas hilang dari antrean & foto tablet setelah PAID_QUEUE_HOURS jam"); `packages/shared/test/pos-local.test.ts`
+- [x] Simulasi offline seharian. — `apps/web/e2e/fase7.spec.ts` ("simulasi sehari tanpa internet: 30 tagihan, refresh & buka ulang aplikasi, internet putus-sambung saat kirim → tidak ada yang ganda atau hilang"), lalu Cek Tablet di tablet yang sama: 0 belum siap
+- [x] Rekonsiliasi audit. — `apps/api/test/data-check.test.ts` (10 tes: data yang diubah tanpa lewat aplikasi terdeteksi "tidak cocok"; aman diulang; perintah server); `fase7.spec.ts` ("Owner: Cek Data atas seluruh data uji fase 0–6 → tidak ada yang tidak cocok", "Staf tidak melihat menu Cek Data")
+- [x] Pelatihan staf (panduan singkat bergambar). — `fase7.spec.ts` ("Panduan: staf melihat bagian sesuai tugasnya dan gambarnya tampil", "Panduan: Owner melihat semua bagian"). Pelatihan langsung dengan staf: dijadwalkan Owner (go-live.md §1)
+- [x] Checklist go-live & rencana rollback. — [go-live.md](../go-live.md); rollback diuji dengan latihan di atas
+
+**Belum bisa diuji dari sini (perlu perangkat & server asli):** tablet kasir sungguhan (jalankan Cek Tablet di tiap tablet), printer struk (K6), VPS & domain (K2), lokasi backup di luar VPS, staging terpisah. Semua tercantum di go-live.md §0.
 
 ## Catatan urutan
 

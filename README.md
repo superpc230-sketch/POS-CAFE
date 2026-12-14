@@ -2,7 +2,9 @@
 
 Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mode di satu tablet POS, data utama di VPS.
 
-> **Status: Fase 6 (karyawan, absensi, payroll) selesai dibangun dan lulus tes otomatis.** Menunggu pemeriksaan dan persetujuan Owner sebelum Fase 7 (go-live) dimulai.
+> **Status: Fase 7 (persiapan go-live) selesai dibangun dan lulus tes otomatis.** Semua fase blueprint sudah dibangun. Menunggu pemeriksaan Owner dan keputusan yang tersisa (VPS & domain, lokasi backup, printer, staging, tanggal go-live) sebelum aplikasi dipakai sungguhan. Checklist hari H: [**docs/go-live.md**](docs/go-live.md).
+>
+> Fase 7 berisi: **uji keamanan** atas semua endpoint, menu **Cek Data** (Owner) yang mencocokkan ulang tagihan, stok, kas, jurnal, DP, gaji, dan antrean tablet, **uji backup & pemulihan** menyeluruh (81 tabel identik, latihan otomatis di CI), **uji performa** dengan tablet lambat dan data setahun (54.750 tagihan), **simulasi sehari tanpa internet**, menu **Cek Tablet** untuk memeriksa kesiapan setiap tablet, menu **Panduan** bergambar per tugas (versi cetak: [docs/panduan/Panduan-The-Five.md](docs/panduan/Panduan-The-Five.md)), serta **checklist go-live dan rencana rollback** yang sudah diuji.
 >
 > Fase 6 berisi: **gaji pokok** per karyawan dengan riwayat, **jadwal kerja** mingguan + jadwal khusus per hari, **absen masuk/pulang** dari tablet cafe atau HP pribadi dengan **GPS dalam radius** cafe, telat dihitung dari jadwal, "belum absen pulang" yang diisi penanggung jawab, **izin/sakit/cuti/alpa** (dibayar atau dipotong, tanpa alpa otomatis), **lembur & bonus** oleh Owner, **kasbon** dengan peringatan, **payroll bulanan** per slip (nominal yang aturannya kosong diisi Owner, tidak dikarang), persetujuan yang mengunci angka dan membuat jurnal, **bayar penuh** dari kas laci atau transfer, **slip PDF**, dan **Akun Saya** yang hanya menampilkan data milik sendiri. Data gaji tidak pernah dibuka di tablet bersama, termasuk untuk Owner.
 >
@@ -18,7 +20,7 @@ Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mo
 >
 > Fase 0 (fondasi) berisi: pendaftaran Owner pertama, login aman, akun karyawan dengan password sementara, hak akses, sesi login yang bisa dicabut, catatan aktivitas yang tidak bisa diubah, pengaturan, PWA, Docker + HTTPS, dan backup harian terenkripsi yang sudah diuji pemulihannya.
 >
-> Keputusan sementara yang perlu dicek Owner: [08 — PROPOSED Fase 1](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-1-proposed--mohon-dicek-owner), [PROPOSED Fase 2](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-2-proposed--mohon-dicek-owner), [PROPOSED Fase 3](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-3-proposed--mohon-dicek-owner), [PROPOSED Fase 4](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-4-proposed--mohon-dicek-owner), [PROPOSED Fase 5](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-5-proposed--mohon-dicek-owner), dan [PROPOSED Fase 6](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-6-proposed--mohon-dicek-owner).
+> Keputusan sementara yang perlu dicek Owner: [08 — PROPOSED Fase 1](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-1-proposed--mohon-dicek-owner), [PROPOSED Fase 2](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-2-proposed--mohon-dicek-owner), [PROPOSED Fase 3](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-3-proposed--mohon-dicek-owner), [PROPOSED Fase 4](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-4-proposed--mohon-dicek-owner), [PROPOSED Fase 5](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-5-proposed--mohon-dicek-owner), [PROPOSED Fase 6](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-6-proposed--mohon-dicek-owner), dan [PROPOSED Fase 7](docs/analisis/08-keputusan-yang-dibutuhkan.md#keputusan-sementara-di-fase-7-proposed--mohon-dicek-owner).
 
 ## Isi repository
 
@@ -33,7 +35,9 @@ Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mo
 | [`docs/analisis/06-risiko-teknis.md`](docs/analisis/06-risiko-teknis.md) | Risiko teknis dan penanganannya |
 | [`docs/analisis/07-fase-deliverable-acceptance.md`](docs/analisis/07-fase-deliverable-acceptance.md) | Fase, deliverable, acceptance test |
 | [`docs/analisis/08-keputusan-yang-dibutuhkan.md`](docs/analisis/08-keputusan-yang-dibutuhkan.md) | **Pertanyaan untuk Owner** |
-| [`docs/runbook.md`](docs/runbook.md) | **Panduan operasional**: pasang di VPS, domain/HTTPS, Owner pertama, tablet kasir & PIN, kasir saat internet mati, cetak struk, pemakaian harian stok/kas/booking & karaoke/absensi & gaji, backup/restore, update, rollback, pemulihan akun Owner |
+| [`docs/runbook.md`](docs/runbook.md) | **Panduan operasional**: pasang di VPS, domain/HTTPS, Owner pertama, tablet kasir & PIN, kasir saat internet mati, cetak struk, pemakaian harian stok/kas/booking & karaoke/absensi & gaji, Cek Data & Cek Tablet, backup/restore, update, rollback, pemulihan akun Owner |
+| [`docs/go-live.md`](docs/go-live.md) | **Checklist go-live**: H-7 s.d. H-1, hari H, minggu pertama, rencana rollback, target pemulihan, hasil uji Fase 7 |
+| [`docs/panduan/`](docs/panduan/Panduan-The-Five.md) | Panduan staf bergambar per tugas (versi cetak dari menu Panduan; dibuat ulang dengan `cd apps/web && npx tsx scripts/export-guide.ts`) |
 | [`design-system/`](design-system/README.md) | Design system warna dasar #FDEB9E: token, panduan, pratinjau visual |
 | `apps/api/` | Server API (Node.js + Fastify + PostgreSQL). Migrasi database berversi di `apps/api/drizzle/` |
 | `apps/web/` | Tampilan web/PWA (React). Mesin offline (IndexedDB + antrean sinkron) di `apps/web/src/offline/`. Tes browser di `apps/web/e2e/` |

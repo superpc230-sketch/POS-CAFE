@@ -15,7 +15,7 @@ Panduan ini ditulis untuk Owner. Beberapa langkah memakai perintah di terminal s
 3. [Memasang di VPS pertama kali](#3-memasang-di-vps-pertama-kali)
 4. [Domain dan HTTPS](#4-domain-dan-https)
 5. [Membuat Owner pertama](#5-membuat-owner-pertama)
-6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android) (termasuk 6.6 Stok & pembelian, 6.7 Kas & keuangan, 6.8 Booking, karaoke & aset, 6.9 Karyawan, absensi & gaji)
+6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android) (termasuk 6.6 Stok & pembelian, 6.7 Kas & keuangan, 6.8 Booking, karaoke & aset, 6.9 Karyawan, absensi & gaji, 6.10 Cek Data, Cek Tablet & Panduan)
 7. [Backup harian](#7-backup-harian) (termasuk 7.1 Memilih tempat penyimpanan backup)
 8. [Uji restore (aman, tidak menyentuh data asli)](#8-uji-restore-aman-tidak-menyentuh-data-asli)
 9. [Pemulihan penuh saat darurat](#9-pemulihan-penuh-saat-darurat)
@@ -478,6 +478,26 @@ Menu: **Absensi & Jadwal** (tab **Absensi**, **Jadwal kerja**) dan **Gaji & Kasb
 - Gaji/kasbon yang dibayar **tunai** ikut mengurangi uang seharusnya di laci dan nominalnya terlihat oleh yang berizin melihat kas (tanpa nama karyawan). Agar lebih privat, bayar lewat **transfer**.
 - Bila ada yang tidak berwenang melihat jurnal, baris gaji & kasbon di jurnal digabung per hari tanpa rincian.
 
+### 6.10 Cek Data, Cek Tablet & Panduan (Fase 7): sebelum dan sesudah go-live
+
+Checklist lengkap hari H dan rencana kembali ke versi lama: [go-live.md](go-live.md).
+
+**Cek Data (Owner).** Menu **Cek Data** mencocokkan ulang seluruh catatan: total tagihan dengan item & pembayaran, stok dengan riwayatnya, uang laci & persediaan di jurnal dengan sumbernya, DP, gaji & kasbon, dan antrean tablet. Tidak ada data yang diubah.
+
+- **Cocok**: tidak perlu apa-apa.
+- **Perlu dicek**: bukan kesalahan data, tetapi ada yang tertinggal (misalnya tagihan terbuka lebih dari 24 jam, QRIS menunggu lebih dari 2 jam, tablet belum mengirim lebih dari 1 jam). Selesaikan dari menu yang disebut di rinciannya.
+- **Tidak cocok**: ada data yang tidak sesuai riwayatnya. Jangan diperbaiki sendiri di database; catat rinciannya dan hubungi tim teknis.
+- Dari server (misalnya untuk dijadwalkan): `docker compose exec app node dist/check-data.js` (kode keluar 0 = cocok, 1 = ada yang tidak cocok).
+
+**Cek Tablet (Owner & Tablet POS).** Buka menu **Cek Tablet** di setiap tablet sebelum dipakai pertama kali, setelah tablet direset/diperbarui, dan setiap kali tablet terasa lambat. Semua harus **Siap**. Yang **Perlu dicek** atau **Belum siap** menampilkan langkah perbaikannya, misalnya:
+
+- *Data offline tidak dihapus otomatis* → pasang aplikasi ke layar utama (Chrome ⋮ → **Instal aplikasi**), lalu selalu buka dari ikon itu.
+- *Jam tablet* → nyalakan **Tanggal & waktu otomatis** di pengaturan Android.
+- *Terdaftar sebagai Tablet POS* → daftarkan di menu **Tablet POS** (bagian 6.2).
+- *Kecepatan tablet* → tutup aplikasi lain; bila tetap lambat, pakai tablet yang lebih baru untuk kasir.
+
+**Panduan (semua akun).** Menu **Panduan** berisi langkah singkat bergambar per tugas (Semua karyawan, Kasir, Dapur & bar, Stok & gudang, Supervisor, Owner). Setiap orang hanya melihat bagian sesuai tugasnya; Owner melihat semuanya. Gambar memakai data contoh. Panduan perlu internet (gambarnya tidak disimpan di tablet agar tablet tetap ringan). Versi untuk dicetak: [docs/panduan/Panduan-The-Five.md](panduan/Panduan-The-Five.md).
+
 ## 7. Backup harian
 
 Yang terjadi otomatis setiap hari pukul `BACKUP_TIME` (bawaan 03:00, zona waktu `TZ`):
@@ -577,7 +597,19 @@ docker compose run --rm backup restore-check.sh
 
 Hasil yang benar diakhiri dengan `UJI RESTORE BERHASIL`. Pengujian ini berjalan otomatis setiap tanggal 1; jalankan juga secara manual minimal sebulan sekali dan catat hasilnya.
 
+**Uji pemulihan lengkap (bulanan, dan wajib sebelum go-live):**
+
+```bash
+sh infra/scripts/restore-test.sh
+```
+
+Skrip ini memulihkan backup terakhir ke database sementara, membandingkan **semua tabel** dan pengaman database, menjalankan **Cek Data** atas hasil pemulihan, lalu menghapus database sementara. Hasil yang benar diakhiri dengan `UJI PEMULIHAN LENGKAP BERHASIL`. Untuk menguji backup tertentu: `sh infra/scripts/restore-test.sh ID_BACKUP`.
+
+Setelah memulihkan, `restore.sh` dan `restore-check.sh` memperbarui statistik database (`ANALYZE`) supaya layar dan laporan tidak lambat setelah pemulihan.
+
 **Hasil uji di lingkungan pengembangan (13 Des 2026):** sistem dihapus total (termasuk database), dipasang ulang dari nol, lalu dipulihkan dari backup. Data pengguna, karyawan, pengaturan, dan catatan aktivitas **sama persis** dengan sebelum dihapus (dibandingkan dengan sidik data/md5). Login Owner berhasil, dan catatan aktivitas tetap tidak bisa diubah.
+
+**Hasil uji Fase 7 (14 Des 2026):** dengan data uji semua fase (penjualan, stok, kas, booking, gaji), 81 tabel hasil pulih **identik** dengan database asal dan Cek Data **Cocok**. Simulasi VPS hilang: pemulihan penuh 26 detik. Latihan backup → pulih → login juga berjalan otomatis di CI setiap ada perubahan kode (`infra/scripts/ci-backup-drill.sh`).
 
 ---
 
@@ -657,6 +689,8 @@ Yang dilakukan skrip ini:
 
 **Catatan update ke Fase 5 (migrasi `0011_booking` + `0012_booking_guards`):** migrasi ini memakai extension PostgreSQL `btree_gist` untuk mencegah booking bentrok. Dengan `compose.yaml` bawaan (image `postgres:16-alpine`, akun `pos`), extension dibuat otomatis. Bila memakai database lain dan migrasi gagal dengan pesan `permission denied to create extension "btree_gist"`, minta admin database menjalankan sekali `CREATE EXTENSION IF NOT EXISTS btree_gist;` di database `pos`, lalu jalankan ulang deploy. Backup "sebelum-update" sudah dibuat, jadi data aman.
 
+**Catatan update ke Fase 7:** tidak ada migrasi database. Yang baru: menu Cek Data, Cek Tablet, dan Panduan (bagian 6.10); item tagihan lunas yang tidak dicentang keluar dari antrean dapur/bar setelah 12 jam; aplikasi dimuat per halaman (lebih ringan di tablet). Setelah update, buka **Cek Tablet** di setiap tablet.
+
 **Catatan update ke Fase 6 (migrasi `0013_hr` + `0014_hr_guards`):** menambah tabel karyawan, absensi, kasbon, dan payroll serta pengaman database. Data lama tidak diubah; migrasi berjalan otomatis saat deploy (backup "sebelum-update" dibuat lebih dulu). Setelah update, Owner mengisi **Pengaturan → Karyawan & gaji**, gaji pokok, dan jadwal (bagian 6.9) sebelum karyawan mulai absen.
 
 Pilih waktu sepi (misalnya setelah tutup). Pastikan juga Tablet POS offline sudah tersinkron sebelum update: di menu **Tablet POS** tidak ada "aksi belum terkirim" dan di **Sinkron Tablet** tidak ada yang perlu dicek.
@@ -694,6 +728,8 @@ Jika versi baru bermasalah:
 5. Ubah juga baris `APP_VERSION=` di `.env` menjadi versi sebelumnya agar tetap dipakai setelah server restart.
 
 Catatan: data yang dimasukkan **setelah** update dan sebelum rollback akan hilang. Karena itu rollback diputuskan Owner, dan update dipasang di waktu sepi.
+
+**Diuji 14 Des 2026:** versi lama (Fase 0) → backup sebelum-update → update ke versi sekarang (6 detik) → langkah 1–5 di atas **8 detik** → login & health OK → update lagi berhasil dan Cek Data **Cocok**.
 
 ---
 
@@ -735,7 +771,9 @@ Karyawan yang lupa password cukup meminta Owner menekan **Reset password** di ha
 | Mingguan | Backup terakhir berhasil | `docker compose logs backup --tail 30` |
 | Mingguan | Siapa saja yang login | Aplikasi → **Sesi Login**; cabut perangkat yang tidak dikenal |
 | Harian | Sinkron tablet | Beranda Owner tanpa peringatan "aksi tablet perlu dicek"; menu **Tablet POS**: sinkron terakhir baru dan antrean 0 |
-| Bulanan | Uji restore | `docker compose run --rm backup restore-check.sh` |
+| Harian (setelah closing) | Cek Data | Menu **Cek Data**: 0 tidak cocok; selesaikan yang "perlu dicek" (bagian 6.10). Setelah minggu pertama boleh mingguan |
+| Saat tablet baru/direset/lambat | Cek Tablet | Menu **Cek Tablet** di tablet itu: semua **Siap** |
+| Bulanan | Uji pemulihan lengkap | `sh infra/scripts/restore-test.sh` (bagian 8); catat tanggal & hasilnya |
 | Bulanan | Ruang disk VPS | `df -h /` (sisakan minimal 20% kosong) |
 | Bulanan | Ukuran database (foto nota ikut di dalamnya) | `docker compose exec db psql -U pos -d pos -c "select pg_size_pretty(pg_database_size(current_database()))"`; bandingkan dengan bulan lalu |
 | Harian | Kas | Closing sudah dilakukan; **Beranda** Owner: selisih closing & penggantian uang sudah diputuskan; tidak ada uang belanja yang lama belum diselesaikan |
