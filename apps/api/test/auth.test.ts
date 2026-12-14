@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sql } from 'drizzle-orm';
 import { Agent, createStaff, freshApp, OWNER_PASSWORD, setupOwner, type TestCtx } from './helpers';
-import { MAX_FAILS_PER_USERNAME } from '../src/routes/auth';
+import { MAX_FAILS_PER_IP, MAX_FAILS_PER_USERNAME } from '../src/routes/auth';
 
 describe('Login, sesi, dan ganti password', () => {
   let ctx: TestCtx;
@@ -102,5 +103,37 @@ describe('Login, sesi, dan ganti password', () => {
     expect(cross.status).toBe(403);
     const res = await ctx.app.inject({ method: 'POST', url: '/api/auth/login', headers: { 'content-type': 'text/plain' }, payload: 'username=owner' });
     expect(res.statusCode).toBe(415);
+  });
+
+  it('menebak password lewat "ganti password" juga dibatasi (mis. HP yang masih login tertinggal)', async () => {
+    const s = await createStaff(ctx.app, owner, { name: 'HP Tertinggal', username: 'tertinggal' });
+    for (let i = 0; i < MAX_FAILS_PER_USERNAME; i++) {
+      const r = await s.agent.post('/api/auth/change-password', { currentPassword: `tebakan-${i}-xxxx`, newPassword: 'Diambil-Alih-2026', newPasswordConfirm: 'Diambil-Alih-2026' });
+      expect(r.status).toBe(400);
+    }
+    const blocked = await s.agent.post('/api/auth/change-password', { currentPassword: s.password, newPassword: 'Diambil-Alih-2026', newPasswordConfirm: 'Diambil-Alih-2026' });
+    expect(blocked.status).toBe(429);
+    // password lama tetap berlaku (setelah kunci habis)
+    await ctx.db.execute(sql`delete from login_attempts where username = 'tertinggal'`);
+    expect((await new Agent(ctx.app).post('/api/auth/login', { username: 'tertinggal', password: s.password })).status).toBe(200);
+  });
+
+  // Tes ini di akhir file: setelahnya alamat IP uji sudah mencapai batas dan login berikutnya ditolak.
+  it('tebakan password yang dikirim bersamaan tetap dibatasi 5 per username dan 20 per IP', async () => {
+    await createStaff(ctx.app, owner, { name: 'Target Serbu', username: 'serbu' });
+    const burst = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => new Agent(ctx.app).post('/api/auth/login', { username: 'serbu', password: `tebakan-serbu-${i}` })),
+    );
+    expect(burst.filter((r) => r.status === 401).length).toBeLessThanOrEqual(MAX_FAILS_PER_USERNAME);
+    expect(burst.filter((r) => r.status !== 401).every((r) => r.status === 429)).toBe(true);
+
+    // Banyak username berbeda dari satu IP: password yang benar-benar diperiksa tidak lebih dari batas per IP.
+    await Promise.all(
+      Array.from({ length: 40 }, (_, i) => new Agent(ctx.app).post('/api/auth/login', { username: `acak-${i}`, password: `tebakan-acak-${i}` })),
+    );
+    const [row] = (await ctx.db.execute(
+      sql`select count(*)::int as n from login_attempts where ip = '127.0.0.1' and success = false and at > now() - interval '15 minutes'`,
+    )) as unknown as [{ n: number }];
+    expect(row.n).toBeLessThanOrEqual(MAX_FAILS_PER_IP);
   });
 });

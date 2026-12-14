@@ -2,7 +2,7 @@
 
 Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mode di satu tablet POS, data utama di VPS.
 
-> **Status: Fase 7 (persiapan go-live) selesai dan disetujui Owner (14 Des 2026).** Semua fase blueprint sudah dibangun. Pemasangan di server sungguhan menunggu keputusan Owner yang tersisa (VPS & domain, lokasi backup, printer, staging, tanggal go-live). Checklist hari H: [**docs/go-live.md**](docs/go-live.md).
+> **Status: Fase 7 (persiapan go-live) selesai dan disetujui Owner (14 Des 2026).** Semua fase blueprint sudah dibangun. Pemasangan di server sungguhan menunggu keputusan Owner yang tersisa (VPS & domain, lokasi backup, printer, staging, tanggal go-live). Checklist hari H: [**docs/go-live.md**](docs/go-live.md). Spek VPS hasil uji: [**docs/kebutuhan-server.md**](docs/kebutuhan-server.md). Hasil cek keamanan: [**docs/keamanan.md**](docs/keamanan.md).
 >
 > Fase 7 berisi: **uji keamanan** atas semua endpoint, menu **Cek Data** (Owner) yang mencocokkan ulang tagihan, stok, kas, jurnal, DP, gaji, dan antrean tablet, **uji backup & pemulihan** menyeluruh (81 tabel identik, latihan otomatis di CI), **uji performa** dengan tablet lambat dan data setahun (54.750 tagihan), **simulasi sehari tanpa internet**, menu **Cek Tablet** untuk memeriksa kesiapan setiap tablet, menu **Panduan** bergambar per tugas (versi cetak: [docs/panduan/Panduan-The-Five.md](docs/panduan/Panduan-The-Five.md)), serta **checklist go-live dan rencana rollback** yang sudah diuji.
 >
@@ -36,6 +36,8 @@ Aplikasi kasir (POS) dan Mini-ERP untuk cafe: PWA tablet-first dengan offline mo
 | [`docs/analisis/07-fase-deliverable-acceptance.md`](docs/analisis/07-fase-deliverable-acceptance.md) | Fase, deliverable, acceptance test |
 | [`docs/analisis/08-keputusan-yang-dibutuhkan.md`](docs/analisis/08-keputusan-yang-dibutuhkan.md) | **Pertanyaan untuk Owner** |
 | [`docs/runbook.md`](docs/runbook.md) | **Panduan operasional**: pasang di VPS, domain/HTTPS, Owner pertama, tablet kasir & PIN, kasir saat internet mati, cetak struk, pemakaian harian stok/kas/booking & karaoke/absensi & gaji, Cek Data & Cek Tablet, backup/restore, update, rollback, pemulihan akun Owner |
+| [`docs/kebutuhan-server.md`](docs/kebutuhan-server.md) | **Spek VPS** hasil uji beban dengan data setahun: rekomendasi, disk, kuota internet |
+| [`docs/keamanan.md`](docs/keamanan.md) | **Hasil pemeriksaan keamanan**, celah yang sudah ditutup, dan yang perlu dilakukan Owner |
 | [`docs/go-live.md`](docs/go-live.md) | **Checklist go-live**: H-7 s.d. H-1, hari H, minggu pertama, rencana rollback, target pemulihan, hasil uji Fase 7 |
 | [`docs/panduan/`](docs/panduan/Panduan-The-Five.md) | Panduan staf bergambar per tugas (versi cetak dari menu Panduan; dibuat ulang dengan `cd apps/web && npx tsx scripts/export-guide.ts`) |
 | [`design-system/`](design-system/README.md) | Design system warna dasar #FDEB9E: token, panduan, pratinjau visual |

@@ -14,7 +14,7 @@ Tanpa ini aplikasi belum bisa dipasang di server sungguhan. **Status 14 Des 2026
 
 | Keputusan | Status | Kenapa penting |
 |---|---|---|
-| VPS dan nama domain (K2) | **TBD** | Alamat aplikasi dan sertifikat HTTPS |
+| VPS dan nama domain (K2) | **TBD** | Alamat aplikasi dan sertifikat HTTPS. Spek hasil uji: disarankan 2 vCPU / 2 GB / 40 GB, minimum 1 vCPU / 1 GB / 25 GB ([kebutuhan-server](kebutuhan-server.md)) |
 | Tempat menyimpan backup di luar VPS (Google Drive / S3 / lainnya) | **TBD** | Bila VPS hilang, backup harus ada di tempat lain |
 | Printer struk EPPOS: model, lebar kertas, cara sambung (K6) | **TBD** | Tagihan & struk dicoba sebelum hari H |
 | Server staging (VPS kecil terpisah) | **PROPOSED** | Mencoba update sebelum dipasang di cafe |
@@ -33,6 +33,15 @@ Pengaturan yang **diisi Owner sendiri** di aplikasi (tidak dikarang aplikasi): h
 - [ ] Backup ke tempat di luar VPS berhasil: `docker compose run --rm backup backup.sh manual`, lalu `docker compose run --rm backup restic snapshots` menampilkan backup hari ini.
 - [ ] **Uji pemulihan lengkap** berhasil: `sh infra/scripts/restore-test.sh` → `UJI PEMULIHAN LENGKAP BERHASIL` (runbook bagian 8). Catat tanggalnya.
 - [ ] Latihan rollback sekali di staging (atau di VPS sebelum data asli diisi): runbook bagian 11.
+- [ ] Login SSH hanya dengan SSH key; login password dan root dimatikan; firewall hanya membuka SSH, 80, 443; fail2ban terpasang (runbook bagian 3.2).
+- [ ] VPS RAM 1 GB: swap 2 GB aktif (`free -h`, runbook bagian 3.1).
+- [ ] Dari luar: `https://<domain>/.env` menjawab "tidak ditemukan" dan `http://<domain>` pindah ke `https://` ([keamanan](keamanan.md) §6).
+
+### Akun & keamanan (Owner)
+
+- [ ] **Verifikasi 2 langkah (2FA)** aktif di email Google cafe, panel VPS, akun domain, dan GitHub ([keamanan](keamanan.md) §4).
+- [ ] Semua password tersimpan di password manager; `RESTIC_PASSWORD` juga punya salinan kertas di tempat aman.
+- [ ] Password Owner aplikasi panjang dan tidak dipakai di tempat lain; akun Owner tidak dipinjamkan.
 
 ### Data awal (Owner)
 

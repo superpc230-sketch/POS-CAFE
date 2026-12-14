@@ -53,7 +53,7 @@ File yang mengatur semuanya: `compose.yaml` (susunan layanan) dan `.env` (pengat
 
 | Kebutuhan | Keterangan |
 |---|---|
-| **VPS** | Server Linux **Ubuntu 24.04 LTS**. Ukuran awal yang disarankan **(PROPOSED)**: 2 vCPU, 2–4 GB RAM, 40 GB SSD. Pilih lokasi data center **Jakarta** (atau Singapura) agar respons cepat. |
+| **VPS** | Server Linux **Ubuntu 24.04 LTS**, virtualisasi **KVM**. Hasil uji ([kebutuhan-server](kebutuhan-server.md)): disarankan **2 vCPU, 2 GB RAM, 40 GB SSD**; minimum **1 vCPU, 1 GB RAM, 25 GB SSD** dengan swap 2 GB (bagian 3.1). Pilih lokasi data center **Jakarta** (atau Singapura) agar respons cepat. |
 | **Domain** | Misalnya `namacafe.com`. Aplikasi akan memakai subdomain, misalnya `pos.namacafe.com`. |
 | **Penyimpanan backup di luar VPS** | Dua pilihan, lihat **bagian 7.1**: (a) **Google Drive** akun Google cafe yang sudah ada (gratis 15 GB, tanpa langganan Google Cloud), atau (b) object storage yang kompatibel dengan S3 dari penyedia mana pun (butuh alamat endpoint, nama bucket, access key, dan secret key). Pilihan akhir keputusan Owner. |
 | **Password manager** | Untuk menyimpan isi file `.env`, terutama `RESTIC_PASSWORD`. **Tanpa `RESTIC_PASSWORD`, backup tidak bisa dibuka oleh siapa pun.** |
@@ -85,7 +85,52 @@ Pastikan jam server tersinkron (baris `System clock synchronized: yes`):
 timedatectl
 ```
 
-### 3.2 Firewall: hanya buka SSH, HTTP, dan HTTPS
+**Khusus VPS dengan RAM 1 GB: tambahkan swap 2 GB** (cadangan memori di disk, supaya build saat update tidak gagal kehabisan memori). Cek dulu: bila `swapon --show` sudah menampilkan swap, lewati langkah ini.
+
+```bash
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+```
+
+```bash
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+Pastikan `free -h` menampilkan baris `Swap:` sekitar 2.0Gi.
+
+### 3.2 Login SSH dan firewall
+
+Robot di internet mencoba menebak password SSH setiap VPS setiap hari. Karena itu login SSH **hanya memakai kunci (SSH key)**, tidak memakai password.
+
+1. Saat membuat VPS di panel penyedia, pilih login dengan **SSH key** dan tempel kunci publik dari laptop admin. Belum punya kunci? Di laptop jalankan `ssh-keygen -t ed25519`, lalu tempel isi file `~/.ssh/id_ed25519.pub`.
+2. Bila penyedia memberi akses sebagai `root`, buat pengguna admin sendiri dan salin kuncinya (ganti `admincafe` bila mau):
+
+   ```bash
+   sudo adduser admincafe
+   ```
+
+   ```bash
+   sudo usermod -aG sudo admincafe && sudo rsync --archive --chown=admincafe:admincafe ~/.ssh /home/admincafe
+   ```
+
+3. **Buka jendela terminal baru** dan pastikan bisa masuk: `ssh admincafe@IP_VPS`. Jangan tutup jendela lama sebelum ini berhasil.
+4. Matikan login dengan password dan login langsung sebagai `root` (file diberi awalan `00` supaya dibaca lebih dulu daripada pengaturan bawaan penyedia):
+
+   ```bash
+   printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/00-keamanan.conf
+   ```
+
+   ```bash
+   sudo sshd -t && sudo systemctl restart ssh
+   ```
+
+   Coba lagi masuk dari jendela baru. Login dengan password sekarang ditolak (`Permission denied (publickey)`).
+5. Pasang fail2ban (memblokir sementara alamat yang berulang kali gagal masuk SSH):
+
+   ```bash
+   sudo apt install -y fail2ban
+   ```
+
+**Firewall: hanya buka SSH, HTTP, dan HTTPS.**
 
 ```bash
 sudo ufw allow OpenSSH && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 443/udp
@@ -95,7 +140,9 @@ sudo ufw allow OpenSSH && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sud
 sudo ufw enable
 ```
 
-Port database (5432) **tidak** dibuka.
+Port database (5432) **tidak** dibuka. Penting: port yang dibuka Docker (`ports:` di `compose.yaml`) **tidak dijaga ufw**. Karena itu hanya Caddy yang punya `ports` (80 dan 443); jangan pernah menambah `ports` untuk `db` atau `app`.
+
+**Akun di luar VPS juga harus aman.** Siapa pun yang menguasai akun panel VPS, akun domain, akun Google/penyimpanan backup, GitHub, atau email Owner bisa mengambil alih aplikasi. Aktifkan **verifikasi 2 langkah (2FA)** di semua akun itu dan simpan passwordnya di password manager.
 
 ### 3.3 Pasang Docker (cara resmi dari Docker)
 
@@ -686,8 +733,11 @@ Yang dilakukan skrip ini:
 2. **Membuat backup "sebelum-update"** sebelum database diubah.
 3. Membangun versi baru.
 4. Menjalankan versi baru. Perubahan struktur database (migrasi) berjalan otomatis dan berversi; data lama tidak ditimpa.
+5. Menghapus versi yang lebih lama dari versi sebelumnya (versi sekarang dan sebelumnya tetap ada untuk rollback) dan cache build berumur lebih dari 7 hari, lalu menampilkan sisa disk.
 
 **Catatan update ke Fase 5 (migrasi `0011_booking` + `0012_booking_guards`):** migrasi ini memakai extension PostgreSQL `btree_gist` untuk mencegah booking bentrok. Dengan `compose.yaml` bawaan (image `postgres:16-alpine`, akun `pos`), extension dibuat otomatis. Bila memakai database lain dan migrasi gagal dengan pesan `permission denied to create extension "btree_gist"`, minta admin database menjalankan sekali `CREATE EXTENSION IF NOT EXISTS btree_gist;` di database `pos`, lalu jalankan ulang deploy. Backup "sebelum-update" sudah dibuat, jadi data aman.
+
+**Catatan update pemeriksaan keamanan (14 Des 2026):** tidak ada migrasi database. `compose.yaml` berubah (pengaman container dan batas log), jadi `docker compose up -d` di langkah 4 menyalakan ulang semua layanan sekali (± 10–20 detik). Pasang saat tutup. Setelah itu, lanjutkan pengamanan SSH di bagian 3.2 bila VPS dipasang sebelum tanggal ini.
 
 **Catatan update ke Fase 7:** tidak ada migrasi database. Yang baru: menu Cek Data, Cek Tablet, dan Panduan (bagian 6.10); item tagihan lunas yang tidak dicentang keluar dari antrean dapur/bar setelah 12 jam; aplikasi dimuat per halaman (lebih ringan di tablet). Setelah update, buka **Cek Tablet** di setiap tablet.
 
@@ -774,7 +824,8 @@ Karyawan yang lupa password cukup meminta Owner menekan **Reset password** di ha
 | Harian (setelah closing) | Cek Data | Menu **Cek Data**: 0 tidak cocok; selesaikan yang "perlu dicek" (bagian 6.10). Setelah minggu pertama boleh mingguan |
 | Saat tablet baru/direset/lambat | Cek Tablet | Menu **Cek Tablet** di tablet itu: semua **Siap** |
 | Bulanan | Uji pemulihan lengkap | `sh infra/scripts/restore-test.sh` (bagian 8); catat tanggal & hasilnya |
-| Bulanan | Ruang disk VPS | `df -h /` (sisakan minimal 20% kosong) |
+| Bulanan | Ruang disk VPS | `df -h /` (sisakan minimal 20% kosong). Angka yang sama tampil di akhir setiap `deploy.sh`. Perkiraan pemakaian: [kebutuhan-server](kebutuhan-server.md) §5 |
+| Mingguan | Login gagal & perubahan tak dikenal | Aplikasi → **Catatan Aktivitas**; lihat juga [keamanan](keamanan.md) §4 |
 | Bulanan | Ukuran database (foto nota ikut di dalamnya) | `docker compose exec db psql -U pos -d pos -c "select pg_size_pretty(pg_database_size(current_database()))"`; bandingkan dengan bulan lalu |
 | Harian | Kas | Closing sudah dilakukan; **Beranda** Owner: selisih closing & penggantian uang sudah diputuskan; tidak ada uang belanja yang lama belum diselesaikan |
 | Bulanan | Laporan keuangan | **Kas & Keuangan → Laporan keuangan** tanpa peringatan merah; unduh jurnal (CSV) bulan lalu dan simpan/kirim ke akuntan |
@@ -789,12 +840,15 @@ Melihat log aplikasi jika ada keluhan:
 docker compose logs app --tail 100
 ```
 
+Log hanya berisi perubahan data, permintaan yang ditolak/gagal, dan yang lambat (P97). Pembaruan layar tiap 5 detik tidak dicatat. Setiap layanan menyimpan log paling banyak 50 MB; yang lama terhapus sendiri.
+
 ---
 
 ## 15. Larangan penting
 
 - ❌ **Jangan** menjalankan `docker compose down -v`. Opsi `-v` **menghapus database**.
-- ❌ **Jangan** membuka port database (5432) ke internet.
+- ❌ **Jangan** membuka port database (5432) ke internet, dan jangan menambah `ports:` untuk `db` atau `app` di `compose.yaml` (Docker melewati firewall ufw).
+- ❌ **Jangan** menyalakan lagi login SSH dengan password, dan jangan membagikan kunci SSH. Setiap teknisi memakai kuncinya sendiri; hapus kuncinya dari `~/.ssh/authorized_keys` saat tidak bekerja lagi.
 - ❌ **Jangan** mengirim isi `.env`, password, atau password sementara lewat grup chat atau email.
 - ❌ **Jangan** mengubah data langsung di database. Semua perubahan lewat aplikasi agar tercatat di Catatan Aktivitas.
 - ❌ **Jangan** memasang update langsung di produksi tanpa mencobanya di staging.

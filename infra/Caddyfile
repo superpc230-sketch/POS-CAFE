@@ -7,10 +7,8 @@
 		-Server
 	}
 	reverse_proxy app:3000
-	log {
-		output stdout
-		format console
-	}
+	# Tidak ada log akses per permintaan di sini: aplikasi sudah mencatat permintaan yang penting
+	# (perubahan data, ditolak, error, lambat) beserta alamat IP-nya. Error Caddy tetap tercatat.
 }
 
 # Alamat http:// otomatis dialihkan ke https:// oleh Caddy.

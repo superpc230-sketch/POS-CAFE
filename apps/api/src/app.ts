@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import Fastify, { type FastifyContextConfig, type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import Fastify, { LogController, type FastifyContextConfig, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import type { AppConfig } from './config';
@@ -76,6 +76,9 @@ export interface Deps {
   setupToken: string;
 }
 
+/** Permintaan GET yang lebih lambat dari ini tetap dicatat di log. */
+const SLOW_REQUEST_MS = 1000;
+
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
@@ -94,6 +97,16 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
     },
     trustProxy: config.trustProxy,
     bodyLimit: 1024 * 1024,
+    // Catatan per permintaan diatur sendiri di bawah (tanpa ribuan baris polling layar).
+    logController: new LogController({ disableRequestLogging: true }),
+  });
+
+  // Log hanya yang berguna untuk menyelidiki masalah/keamanan: perubahan data, permintaan yang ditolak/gagal,
+  // dan yang lambat. Polling layar (GET tiap 5 detik) yang berhasil tidak dicatat agar log kecil.
+  app.addHook('onResponse', async (req, reply) => {
+    const ms = reply.elapsedTime;
+    if (req.method === 'GET' && reply.statusCode < 400 && ms < SLOW_REQUEST_MS) return;
+    req.log.info({ method: req.method, url: req.url, ip: req.ip, status: reply.statusCode, ms: Math.round(ms) }, 'permintaan');
   });
 
   // Hanya JSON yang diterima untuk body (mencegah form lintas situs).
@@ -241,7 +254,11 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
       },
     });
     app.setNotFoundHandler((req, reply) => {
-      if (req.url.startsWith('/api/') || req.method !== 'GET') {
+      // Halaman aplikasi tidak pernah memakai titik di alamatnya. Alamat berbentuk file (mis. /.env,
+      // /assets/lama.js) dijawab 404 biasa: pemindai tidak salah mengira ada file bocor, dan file
+      // aplikasi versi lama yang sudah tidak ada tidak dibalas halaman HTML.
+      const path = req.url.split('?')[0] ?? '';
+      if (req.url.startsWith('/api/') || req.method !== 'GET' || path.includes('.')) {
         return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Alamat tidak ditemukan.' } });
       }
       reply.header('Cache-Control', 'no-cache');

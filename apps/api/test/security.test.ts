@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RouteInfo } from '../src/app';
@@ -251,6 +254,28 @@ describe('Uji keamanan: semua endpoint API', () => {
       expect(c).toMatch(/Path=\//i);
     } finally {
       await app.close();
+    }
+  });
+
+  it('alamat berbentuk file (/.env, /.git/config) dijawab 404, bukan halaman aplikasi', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'web-'));
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><title>The Five</title>');
+    const config = loadConfig({ DATABASE_URL: TEST_DB_URL, NODE_ENV: 'test', COOKIE_SECURE: 'false', WEB_DIST: dir } as NodeJS.ProcessEnv);
+    const app = await buildApp({ db: ctx.db, config, setupToken: 'tidak-dipakai' }, { logger: false });
+    try {
+      for (const url of ['/.env', '/.git/config', '/package.json', '/dist/main.js', '/assets/lama-123.js', '/kasir/../.env']) {
+        const res = await app.inject({ method: 'GET', url });
+        expect(res.statusCode, url).toBe(404);
+        expect(res.body, url).not.toContain('<!doctype html>');
+      }
+      for (const url of ['/', '/kasir', '/stok/opname/abc', '/gaji/bulan/2026-12?x=1.5']) {
+        const res = await app.inject({ method: 'GET', url });
+        expect(res.statusCode, url).toBe(200);
+        expect(res.body, url).toContain('<!doctype html>');
+      }
+    } finally {
+      await app.close();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

@@ -4,8 +4,21 @@
 
 name: ${COMPOSE_PROJECT_NAME:-pos}
 
+# Pengaman bersama untuk semua layanan:
+# - log dibatasi 5 × 10 MB per layanan (tanpa ini log bisa memenuhi disk VPS),
+# - proses di dalam container tidak bisa menaikkan haknya sendiri (no-new-privileges).
+x-hardening: &hardening
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+  security_opt:
+    - no-new-privileges:true
+
 services:
   db:
+    <<: *hardening
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -24,9 +37,15 @@ services:
     # Database TIDAK dibuka ke internet (tidak ada "ports").
 
   app:
+    <<: *hardening
     build: .
     image: pos-cafe-app:${APP_VERSION:-latest}
     restart: unless-stopped
+    # Aplikasi tidak butuh hak khusus dan tidak menulis ke disk container (data ada di database).
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
     depends_on:
       db:
         condition: service_healthy
@@ -41,8 +60,12 @@ services:
     networks: [backend, frontend]
 
   caddy:
+    <<: *hardening
     image: caddy:2-alpine
     restart: unless-stopped
+    # Hanya hak membuka port 80/443.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
     depends_on: [app]
     ports:
       - "80:80"
@@ -57,6 +80,7 @@ services:
     networks: [frontend]
 
   backup:
+    <<: *hardening
     build: ./infra/backup
     image: pos-cafe-backup:${APP_VERSION:-latest}
     restart: unless-stopped

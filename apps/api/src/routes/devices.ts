@@ -9,7 +9,7 @@
  * - Owner tidak memakai PIN (akun Owner punya semua akses; selalu password) — PROPOSED.
  */
 import type { FastifyPluginAsync } from 'fastify';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { deviceRegisterSchema, pinSetSchema, quickSwitchLoginSchema, resumeSchema, type DeviceRow, type QuickSwitchStatus } from '@pos/shared';
 import type { Deps } from '../app';
 import { authSessions, deviceUserKeys, deviceUserPins, devices, users } from '../db/schema';
@@ -18,6 +18,7 @@ import { newId } from '../lib/ids';
 import { parse } from '../lib/validate';
 import { writeAudit } from '../lib/audit';
 import { hashPassword, verifyPassword } from '../lib/passwords';
+import { passwordAttemptSucceeded, reservePasswordAttempt } from '../auth/attempts';
 import { hashToken, newSessionToken } from '../lib/tokens';
 import { userNames } from '../lib/pos';
 import { clearDeviceCookie, setDeviceCookie } from '../auth/devices';
@@ -179,15 +180,17 @@ export const deviceRoutes: FastifyPluginAsync<Deps> = async (app, { db, config }
   });
 
   /** Buat/ganti PIN pribadi untuk tablet ini. Wajib konfirmasi password. */
-  app.put('/quick-switch/pin', async (req) => {
+  app.put('/quick-switch/pin', async (req, reply) => {
     const input = parse(pinSetSchema, req.body);
     const auth = req.auth!;
     if (!req.device) throw badRequest('NOT_SHARED_DEVICE', 'PIN hanya bisa dibuat di Tablet POS bersama yang sudah didaftarkan Owner.');
     if (auth.isOwner) throw forbidden('Akun Owner selalu masuk dengan password, tidak memakai PIN.');
+    const attemptId = await reservePasswordAttempt(db, reply, auth.username, req.ip);
     const [user] = await db.select().from(users).where(eq(users.id, auth.userId));
     if (!user || !(await verifyPassword(user.passwordHash, input.password))) {
       throw badRequest('VALIDATION_ERROR', 'Password salah.', { password: 'Password salah.' });
     }
+    await passwordAttemptSucceeded(db, attemptId);
     const pinHash = await hashPassword(input.pin);
     const deviceId = req.device.id;
     await db.transaction(async (tx) => {
@@ -233,17 +236,36 @@ export const deviceRoutes: FastifyPluginAsync<Deps> = async (app, { db, config }
       throw new AppError(429, 'PIN_LOCKED', `PIN terkunci karena terlalu banyak salah. Coba lagi dalam ${mins} menit, atau masuk dengan password.`);
     }
 
+    // Ambil satu "jatah percobaan" secara atomik sebelum PIN diperiksa. Tebakan yang dikirim bersamaan
+    // masing-masing mendapat nomor urut, jadi paling banyak 5 yang sampai ke pemeriksaan PIN.
+    const pinWhere = and(eq(deviceUserPins.deviceId, device.id), eq(deviceUserPins.userId, row.user.id));
+    const [slot] = await db
+      .update(deviceUserPins)
+      .set({ failedAttempts: sql`${deviceUserPins.failedAttempts} + 1`, updatedAt: new Date() })
+      .where(
+        and(
+          pinWhere,
+          lt(deviceUserPins.failedAttempts, PIN_MAX_FAILS),
+          or(isNull(deviceUserPins.lockedUntil), lte(deviceUserPins.lockedUntil, sql`now()`)),
+        ),
+      )
+      .returning({ failedAttempts: deviceUserPins.failedAttempts, lockLevel: deviceUserPins.lockLevel });
+    if (!slot) {
+      reply.header('Retry-After', '60');
+      throw new AppError(429, 'PIN_LOCKED', 'PIN terkunci karena terlalu banyak salah. Coba lagi nanti, atau masuk dengan password.');
+    }
+
     const ok = await verifyPassword(row.pin.pinHash, input.pin);
     if (!ok) {
-      const fails = row.pin.failedAttempts + 1;
+      const fails = slot.failedAttempts;
       const lock = fails >= PIN_MAX_FAILS;
-      const level = lock ? row.pin.lockLevel + 1 : row.pin.lockLevel;
+      const level = lock ? slot.lockLevel + 1 : slot.lockLevel;
       const lockedUntil = lock ? new Date(Date.now() + pinLockMinutes(level) * 60_000) : null;
       await db.transaction(async (tx) => {
         await tx
           .update(deviceUserPins)
-          .set({ failedAttempts: lock ? 0 : fails, lockLevel: level, lockedUntil, updatedAt: new Date() })
-          .where(and(eq(deviceUserPins.deviceId, device.id), eq(deviceUserPins.userId, row.user.id)));
+          .set(lock ? { failedAttempts: 0, lockLevel: level, lockedUntil, updatedAt: new Date() } : { updatedAt: new Date() })
+          .where(pinWhere);
         await writeAudit(tx, req, {
           action: lock ? 'auth.pin.locked' : 'auth.pin.failed',
           entityType: 'user',

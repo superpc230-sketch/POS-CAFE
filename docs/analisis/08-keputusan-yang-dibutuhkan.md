@@ -258,6 +258,17 @@ Fase 7 tidak menambah aturan uang. Usulan di bawah hanya soal pemeriksaan, batas
 | P94 | Cara darurat tanpa tablet | Bila server mati **dan** Tablet POS offline tidak bisa dipakai: catat di kertas "nota darurat" (jam, meja, item, jumlah, total, cara bayar, kasir), lalu dimasukkan Owner/Supervisor sebagai tagihan biasa dengan catatan "input susulan nota darurat" setelah aplikasi pulih | — |
 | P95 | Gambar panduan | Tidak disimpan untuk offline (tablet tetap ringan); panduan dibuka saat ada internet. Gambar diambil dari uji otomatis dengan data contoh | — |
 
+
+## Usulan dari pemeriksaan server & keamanan (14 Des 2026) — menunggu persetujuan Owner
+
+Dasarnya: [kebutuhan-server](../kebutuhan-server.md) dan [keamanan](../keamanan.md).
+
+| No | Hal | Usulan | Status |
+|---|---|---|---|
+| K2 (pembaruan) | Spek VPS | Hasil uji dengan data setahun: **disarankan 2 vCPU, 2 GB RAM, 40 GB SSD**; minimum **1 vCPU, 1 GB RAM, 25 GB SSD** + swap 2 GB. Menggantikan usulan awal 2 vCPU / 4 GB. Data center Jakarta/Singapura, KVM, Ubuntu 24.04 | PROPOSED, pilihan paket tetap di Owner |
+| P96 | 2FA untuk akun Owner aplikasi | Setelah password, Owner memasukkan kode 6 angka dari aplikasi authenticator di HP (mis. Google Authenticator), plus kode cadangan sekali pakai yang dicetak/disimpan. Hanya akun Owner dulu. **Belum dibangun**: fitur baru, perlu persetujuan | PROPOSED, belum dibangun |
+| P97 | Aturan log server | Dicatat hanya: perubahan data, permintaan ditolak/gagal, permintaan > 1 detik (waktu, alamat internet, alamat halaman, kode hasil). Tidak mencatat password, cookie, isi tagihan. Maks 50 MB per layanan. Jejak audit aplikasi tidak berubah | PROPOSED, sudah dipakai |
+
 ---
 
 Masih terbuka dari daftar sebelumnya: **TBD 3** tarif ekstensi karaoke (kolom kosong di Pengaturan), **TBD 4** ambang DP hangus/dikembalikan, **K2** VPS & domain, pilihan akhir tempat backup (Google Drive atau S3, [runbook](../runbook.md) §7.1), **K6** model/lebar kertas/cara sambung printer EPPOS, server staging, **tanggal go-live**. Owner (14 Des 2026): belum siap menjawab; ditunda sampai Owner siap, pemasangan di server sungguhan menunggu jawaban ini. K9 dan K13 sudah dijawab (G19, G20). Untuk Fase 6: isi titik lokasi cafe, rentang telat, potongan tidak hadir, tarif lembur, dan tanggal gajian di **Pengaturan → Karyawan & gaji** (tanpa itu aplikasi tetap jalan; Owner mengetik nominal di slip).

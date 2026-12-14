@@ -1,42 +1,27 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { and, count, eq, gt, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { changePasswordSchema, loginSchema, passwordProblem, type MeResponse } from '@pos/shared';
 import type { Deps } from '../app';
-import { authSessions, loginAttempts, outlets, users } from '../db/schema';
+import { authSessions, outlets, users } from '../db/schema';
 import { AppError, badRequest, unauthorized } from '../lib/errors';
 import { parse } from '../lib/validate';
 import { burnPasswordCheck, hashPassword, verifyPassword } from '../lib/passwords';
 import { writeAudit } from '../lib/audit';
 import { clearSessionCookie, createSession, revokeUserSessions } from '../auth/sessions';
+import { passwordAttemptSucceeded, reservePasswordAttempt } from '../auth/attempts';
 
-/** Batas percobaan login (PROPOSED): 5 gagal per username atau 20 gagal per IP dalam 15 menit. */
-export const LOGIN_WINDOW_MINUTES = 15;
-export const MAX_FAILS_PER_USERNAME = 5;
-export const MAX_FAILS_PER_IP = 20;
+// Batas percobaan password ada di ../auth/attempts (dipakai juga oleh ganti password dan PIN).
+export { LOGIN_WINDOW_MINUTES, MAX_FAILS_PER_IP, MAX_FAILS_PER_USERNAME } from '../auth/attempts';
 
 const INVALID_LOGIN = 'Username atau password salah.';
 
 export const authRoutes: FastifyPluginAsync<Deps> = async (app, { db, config }) => {
   app.post('/auth/login', { config: { access: 'public' } }, async (req, reply) => {
     const input = parse(loginSchema, req.body);
-    const since = sql`now() - make_interval(mins => ${LOGIN_WINDOW_MINUTES})`;
-
-    const [byUser] = await db
-      .select({ n: count() })
-      .from(loginAttempts)
-      .where(and(eq(loginAttempts.username, input.username), eq(loginAttempts.success, false), gt(loginAttempts.at, since)));
-    const [byIp] = await db
-      .select({ n: count() })
-      .from(loginAttempts)
-      .where(and(eq(loginAttempts.ip, req.ip), eq(loginAttempts.success, false), gt(loginAttempts.at, since)));
-    if ((byUser?.n ?? 0) >= MAX_FAILS_PER_USERNAME || (byIp?.n ?? 0) >= MAX_FAILS_PER_IP) {
-      reply.header('Retry-After', String(LOGIN_WINDOW_MINUTES * 60));
-      throw new AppError(429, 'TOO_MANY_ATTEMPTS', `Terlalu banyak percobaan login yang salah. Coba lagi dalam ${LOGIN_WINDOW_MINUTES} menit.`);
-    }
-
+    const attemptId = await reservePasswordAttempt(db, reply, input.username, req.ip);
     const [user] = await db.select().from(users).where(eq(users.username, input.username)).limit(1);
     const ok = user ? await verifyPassword(user.passwordHash, input.password) : (await burnPasswordCheck(input.password), false);
-    await db.insert(loginAttempts).values({ username: input.username, ip: req.ip, success: ok });
+    if (ok) await passwordAttemptSucceeded(db, attemptId);
     if (!user || !ok) throw unauthorized(INVALID_LOGIN);
     if (user.status !== 'ACTIVE') throw new AppError(403, 'ACCOUNT_DISABLED', 'Akun ini dinonaktifkan. Hubungi Owner.');
 
@@ -80,13 +65,15 @@ export const authRoutes: FastifyPluginAsync<Deps> = async (app, { db, config }) 
   });
 
   /** Ganti password sendiri. Sesi lain milik pengguna ini dicabut; sesi saat ini tetap. */
-  app.post('/auth/change-password', { config: { allowMustChange: true } }, async (req) => {
+  app.post('/auth/change-password', { config: { allowMustChange: true } }, async (req, reply) => {
     const auth = req.auth!;
     const input = parse(changePasswordSchema, req.body);
+    const attemptId = await reservePasswordAttempt(db, reply, auth.username, req.ip);
     const [user] = await db.select().from(users).where(eq(users.id, auth.userId));
     if (!user || !(await verifyPassword(user.passwordHash, input.currentPassword))) {
       throw badRequest('VALIDATION_ERROR', 'Password lama salah.', { currentPassword: 'Password lama salah.' });
     }
+    await passwordAttemptSucceeded(db, attemptId);
     const problem = passwordProblem(input.newPassword, user.username);
     if (problem) throw badRequest('VALIDATION_ERROR', problem, { newPassword: problem });
     const passwordHash = await hashPassword(input.newPassword);

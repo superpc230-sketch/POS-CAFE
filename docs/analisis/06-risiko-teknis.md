@@ -103,6 +103,19 @@ Skala: **Dampak** (Tinggi/Sedang/Rendah) × **Kemungkinan** (Tinggi/Sedang/Renda
 | R55 | **Tablet tidak siap saat hari H** (data offline bisa dihapus browser, jam salah, belum terdaftar, terlalu lambat) | Tinggi | Sedang | Menu **Cek Tablet** di setiap tablet sebelum dipakai (go-live.md §1). Hal yang tidak bisa diperiksa dari sini (tablet asli, printer, VPS) tercatat di go-live.md §0 |
 | R56 | **Server mati di jam ramai** | Tinggi | Rendah | Tablet POS tetap bisa jualan offline (Fase 2). Bila tablet juga bermasalah: nota darurat di kertas lalu dicatat ulang (P94). Target pulih: go-live.md §5 (P93) |
 
+## J. Keamanan dan server (pemeriksaan 14 Des 2026)
+
+Rincian di [keamanan](../keamanan.md) dan [kebutuhan-server](../kebutuhan-server.md).
+
+| ID | Risiko | Dampak | Kemungkinan | Mitigasi |
+|---|---|---|---|---|
+| R57 | **Batas salah password/PIN diakali dengan tebakan serentak** (uji: 30 dari 30 tebakan diperiksa) | Tinggi | Sedang | **Ditutup:** percobaan dicatat dulu baru dihitung; PIN memakai nomor urut percobaan dari database. Berlaku juga untuk ganti password dan konfirmasi password saat membuat PIN. Diuji otomatis dan lewat HTTPS di sistem lengkap: paling banyak 5 diperiksa |
+| R58 | **VPS dibobol lewat login SSH password** | Tinggi | Sedang (bila dibiarkan) | Runbook §3.2: SSH key saja, root & password mati, firewall, fail2ban. Container berjalan dengan hak minimal |
+| R59 | **Akun di sekitar aplikasi dibobol** (email Google cafe, panel VPS, domain, GitHub) | Tinggi | Sedang | 2FA dan password manager (go-live §1). Akun Owner aplikasi belum punya 2FA: usulan **P96** |
+| R60 | **Disk VPS penuh** (log, versi lama, foto) sehingga server berhenti | Tinggi | Sedang | Log dibatasi 50 MB per layanan; `deploy.sh` menghapus versi lama dan cache build; sisa disk tampil setiap update dan dicek bulanan. Perkiraan pemakaian ± 10–15 GB tahun pertama |
+| R61 | **VPS terlalu kecil atau terlalu mahal** | Sedang | Sedang | Diukur dengan data setahun: 2 vCPU/2 GB nyaman, 1 vCPU/1 GB cukup untuk mulai (dengan swap). Pilih penyedia yang bisa naik spek tanpa pasang ulang |
+| R62 | **Backup ikut dihapus bila VPS dibobol** (kunci backup ada di VPS) | Tinggi | Rendah | Tempat backup dengan riwayat/Sampah (Google Drive ± 30 hari; S3 versioning/object lock) dan uji pemulihan bulanan |
+
 ## Risiko teratas yang paling perlu diperhatikan Owner
 
 1. **R2/R3**: pilih tablet Android dan jangan pernah menghapus data browser di tablet POS.
@@ -113,3 +126,4 @@ Skala: **Dampak** (Tinggi/Sedang/Rendah) × **Kemungkinan** (Tinggi/Sedang/Renda
 6. **R39/R42**: DP baru dianggap masuk setelah dicek di mutasi rekening; isi tarif ekstensi karaoke sebelum karaoke berbayar dipakai.
 7. **R46/R48/R49**: bayar gaji & kasbon lewat transfer; setujui slip setelah bulan selesai; isi aturan telat, potongan tidak hadir, dan tarif lembur supaya hitungan seragam.
 8. **R55**: jalankan **Cek Tablet** di setiap tablet dan **Cek Data** setiap hari setelah closing pada minggu pertama.
+9. **R58/R59**: aktifkan 2FA di email, panel VPS, domain, dan GitHub; pasang VPS dengan SSH key (runbook §3.2).

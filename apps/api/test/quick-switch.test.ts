@@ -142,6 +142,33 @@ describe('PIN pribadi dan ganti pengguna', () => {
     expect(row).toEqual({ lock_level: 0, failed_attempts: 0 });
   });
 
+  it('konfirmasi password saat membuat PIN tidak bisa dipakai untuk menebak password', async () => {
+    const t = await createStaff(ctx.app, owner, { name: 'Tebak Lewat PIN', username: 'tebakpin', roleCodes: ['KASIR'] });
+    const a = new Agent(ctx.app);
+    for (const [k, v] of tablet.jar) if (k === 'pos_dev') a.jar.set(k, v);
+    await passwordLogin(a, 'tebakpin', t.password);
+    const burst = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => a.put('/api/quick-switch/pin', { password: `tebakan-${i}-xxxx`, pin: '593817', pinConfirm: '593817' })),
+    );
+    expect(burst.filter((r) => r.status === 400).length).toBeLessThanOrEqual(4);
+    expect(burst.filter((r) => r.status !== 400).every((r) => r.status === 429)).toBe(true);
+    await ctx.db.execute(sql`delete from login_attempts where username = 'tebakpin'`);
+  });
+
+  it('tebakan PIN yang dikirim bersamaan tetap dibatasi 5 kali', async () => {
+    const before = (await owner.get('/api/audit-logs?limit=200')).body.items.filter((a: { action: string }) => a.action.startsWith('auth.pin.')).length;
+    const burst = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => tablet.post('/api/quick-switch/login', { userId: staff.raka!.userId, pin: String(100000 + i) })),
+    );
+    expect(burst.filter((r) => r.status === 401).length).toBeLessThanOrEqual(4);
+    expect(burst.filter((r) => r.status !== 401).every((r) => r.status === 429)).toBe(true);
+    // PIN yang benar pun ditolak selama terkunci
+    expect((await tablet.post('/api/quick-switch/login', { userId: staff.raka!.userId, pin: '730264' })).status).toBe(429);
+    const pinAudit = (await owner.get('/api/audit-logs?limit=200')).body.items.filter((a: { action: string }) => a.action.startsWith('auth.pin.'));
+    expect(pinAudit.length - before).toBeLessThanOrEqual(5);
+    await ctx.db.execute(sql`update device_user_pins set locked_until = null, failed_attempts = 0, lock_level = 0 where user_id = ${staff.raka!.userId}`);
+  });
+
   it('akun nonaktif tidak bisa masuk dengan PIN; reset password menghapus PIN', async () => {
     expect((await owner.post(`/api/users/${staff.raka!.userId}/disable`, { reason: 'Uji' })).status).toBe(200);
     expect((await tablet.post('/api/quick-switch/login', { userId: staff.raka!.userId, pin: '730264' })).status).toBe(403);
