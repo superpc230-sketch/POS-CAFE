@@ -17,7 +17,8 @@ import {
   journalForDepositReceived,
   journalForLateCashChange,
   journalForPayment,
-  journalForPayroll,
+  journalForPayslipApproved,
+  journalForPayslipPaid,
   journalForPettySettlement,
   journalForReceiptAmount,
   journalForReimbursementApproved,
@@ -163,8 +164,12 @@ describe('aturan modul berikutnya (acceptance §16)', () => {
   });
   it('kasbon bukan beban; potongan kasbon saat gaji mengurangi piutang', () => {
     expect(net(journalForCashAdvance({ amount: 500000, source: 'CASH_DRAWER' }))).toEqual({ '1301': 500000, '1101': -500000 });
-    const payroll = journalForPayroll({ gross: 3000000, kasbonDeduction: 500000, source: 'BANK' });
-    expect(net(payroll)).toEqual({ '5301': 3000000, '1301': -500000, '1104': -2500000 });
+    // Slip disetujui: beban gaji (pendapatan − potongan gaji), kasbon melunasi piutang, sisanya utang gaji.
+    const approved = journalForPayslipApproved({ earnings: 3000000, salaryDeductions: 0, kasbon: 500000 });
+    expect(net(approved)).toEqual({ '5301': 3000000, '1301': -500000, '2106': -2500000 });
+    expect(net(journalForPayslipPaid({ net: 2500000, source: 'BANK' }))).toEqual({ '2106': 2500000, '1104': -2500000 });
+    expect(net(journalForCashMovement({ kind: 'PAYROLL_PAY', amount: -2500000 }))).toEqual({ '2106': 2500000, '1101': -2500000 });
+    expect(net(journalForCashMovement({ kind: 'CASH_ADVANCE', amount: -500000 }))).toEqual({ '1301': 500000, '1101': -500000 });
   });
 });
 

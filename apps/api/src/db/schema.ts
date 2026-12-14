@@ -6,6 +6,7 @@
  * - Fase 3 (inventaris, resep, waste, belanja, opname, foto): §5 di dokumen yang sama.
  * - Fase 4 (kas laci, kas kecil, closing, reimbursement, jurnal otomatis): §6 di dokumen yang sama.
  * - Fase 5 (booking, DP, karaoke, aset, kerusakan): §4 di dokumen yang sama.
+ * - Fase 6 (gaji pokok, jadwal, absensi, izin, lembur, bonus, kasbon, payroll): §7 di dokumen yang sama.
  *
  * Aturan:
  * - ID = UUIDv7 dibuat di aplikasi.
@@ -21,6 +22,7 @@ import {
   check,
   customType,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -680,7 +682,7 @@ export const files = pgTable(
   {
     id: uuid('id').primaryKey(),
     outletId: uuid('outlet_id').notNull().references(() => outlets.id),
-    purpose: text('purpose', { enum: ['RECEIPT_PHOTO', 'WASTE_PHOTO', 'FINANCE_PROOF', 'BOOKING_PROOF', 'DAMAGE_PHOTO'] }).notNull(),
+    purpose: text('purpose', { enum: ['RECEIPT_PHOTO', 'WASTE_PHOTO', 'FINANCE_PROOF', 'BOOKING_PROOF', 'DAMAGE_PHOTO', 'PAYROLL_PROOF'] }).notNull(),
     mime: text('mime').notNull(),
     size: integer('size').notNull(),
     sha256: text('sha256').notNull(),
@@ -690,7 +692,7 @@ export const files = pgTable(
   },
   (t) => [
     index('files_uploader_idx').on(t.uploadedBy, t.uploadedAt),
-    check('files_purpose_check', sql`${t.purpose} in ('RECEIPT_PHOTO','WASTE_PHOTO','FINANCE_PROOF','BOOKING_PROOF','DAMAGE_PHOTO')`),
+    check('files_purpose_check', sql`${t.purpose} in ('RECEIPT_PHOTO','WASTE_PHOTO','FINANCE_PROOF','BOOKING_PROOF','DAMAGE_PHOTO','PAYROLL_PROOF')`),
     check('files_size_check', sql`${t.size} > 0 and ${t.size} <= 2097152`),
   ],
 );
@@ -1105,7 +1107,20 @@ export const cashMovements = pgTable(
     outletId: uuid('outlet_id').notNull().references(() => outlets.id),
     periodId: uuid('period_id').notNull().references(() => cashPeriods.id),
     kind: text('kind', {
-      enum: ['PETTY_OUT', 'PETTY_RETURN', 'REIMBURSEMENT_PAY', 'OWNER_WITHDRAWAL', 'CASH_ADD', 'CASH_OUT', 'BOOKING_DP', 'BOOKING_DP_VOID', 'BOOKING_REFUND'],
+      enum: [
+        'PETTY_OUT',
+        'PETTY_RETURN',
+        'REIMBURSEMENT_PAY',
+        'OWNER_WITHDRAWAL',
+        'CASH_ADD',
+        'CASH_OUT',
+        'BOOKING_DP',
+        'BOOKING_DP_VOID',
+        'BOOKING_REFUND',
+        'CASH_ADVANCE',
+        'CASH_ADVANCE_VOID',
+        'PAYROLL_PAY',
+      ],
     }).notNull(),
     /** + masuk laci, − keluar laci. */
     amount: money('amount').notNull(),
@@ -1123,11 +1138,11 @@ export const cashMovements = pgTable(
     uniqueIndex('cash_movements_client_uq').on(t.outletId, t.clientId).where(sql`${t.clientId} is not null`),
     check(
       'cash_movements_kind_check',
-      sql`${t.kind} in ('PETTY_OUT','PETTY_RETURN','REIMBURSEMENT_PAY','OWNER_WITHDRAWAL','CASH_ADD','CASH_OUT','BOOKING_DP','BOOKING_DP_VOID','BOOKING_REFUND')`,
+      sql`${t.kind} in ('PETTY_OUT','PETTY_RETURN','REIMBURSEMENT_PAY','OWNER_WITHDRAWAL','CASH_ADD','CASH_OUT','BOOKING_DP','BOOKING_DP_VOID','BOOKING_REFUND','CASH_ADVANCE','CASH_ADVANCE_VOID','PAYROLL_PAY')`,
     ),
     check(
       'cash_movements_sign_check',
-      sql`(${t.kind} in ('PETTY_OUT','REIMBURSEMENT_PAY','OWNER_WITHDRAWAL','CASH_OUT','BOOKING_DP_VOID','BOOKING_REFUND') and ${t.amount} < 0) or (${t.kind} in ('CASH_ADD','BOOKING_DP') and ${t.amount} > 0) or (${t.kind} = 'PETTY_RETURN' and ${t.amount} <> 0)`,
+      sql`(${t.kind} in ('PETTY_OUT','REIMBURSEMENT_PAY','OWNER_WITHDRAWAL','CASH_OUT','BOOKING_DP_VOID','BOOKING_REFUND','CASH_ADVANCE','PAYROLL_PAY') and ${t.amount} < 0) or (${t.kind} in ('CASH_ADD','BOOKING_DP','CASH_ADVANCE_VOID') and ${t.amount} > 0) or (${t.kind} = 'PETTY_RETURN' and ${t.amount} <> 0)`,
     ),
     check('cash_movements_counterpart_check', sql`${t.kind} not in ('CASH_ADD','CASH_OUT') or ${t.counterpart} in ('SAFE','BANK','OWNER')`),
   ],
@@ -1621,5 +1636,315 @@ export const assetRepairs = pgTable(
     index('asset_repairs_report_idx').on(t.damageReportId, t.recordedAt),
     check('asset_repairs_status_check', sql`${t.status} in ('OUT_OF_SERVICE','IN_REPAIR','DONE','NO_ACTION')`),
     check('asset_repairs_cost_check', sql`coalesce(${t.cost}, 0) >= 0`),
+  ],
+);
+
+// =============================================================================================
+// Fase 6: karyawan, absensi, payroll, kasbon (Blueprint §10). Data gaji privat (§2.5).
+// =============================================================================================
+
+/** Riwayat gaji pokok per karyawan (§10.1). Hanya bertambah; gaji untuk satu bulan = yang berlaku di akhir bulan. */
+export const employeeSalaries = pgTable(
+  'employee_salaries',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id),
+    amount: money('amount').notNull(),
+    effectiveFrom: date('effective_from', { mode: 'string' }).notNull(),
+    note: text('note'),
+    setBy: uuid('set_by').notNull().references(() => users.id),
+    setAt: ts('set_at').notNull().defaultNow(),
+  },
+  (t) => [index('employee_salaries_emp_idx').on(t.employeeId, t.effectiveFrom), check('employee_salaries_amount_check', sql`${t.amount} >= 0`)],
+);
+
+/** Jadwal mingguan yang berlaku mulai tanggal tertentu (§10.1, G24). days = 7 hari, Senin dulu. */
+export const scheduleVersions = pgTable(
+  'schedule_versions',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id),
+    effectiveFrom: date('effective_from', { mode: 'string' }).notNull(),
+    days: jsonb('days').notNull(),
+    updatedBy: uuid('updated_by').notNull().references(() => users.id),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('schedule_versions_emp_from_uq').on(t.employeeId, t.effectiveFrom)],
+);
+
+/** Jadwal khusus satu tanggal (libur, tukar shift, jam berbeda). Menang atas jadwal mingguan. */
+export const scheduleOverrides = pgTable(
+  'schedule_overrides',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id),
+    date: date('date', { mode: 'string' }).notNull(),
+    work: boolean('work').notNull(),
+    startTime: text('start_time'),
+    endTime: text('end_time'),
+    note: text('note'),
+    updatedBy: uuid('updated_by').notNull().references(() => users.id),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('schedule_overrides_emp_date_uq').on(t.employeeId, t.date),
+    check('schedule_overrides_time_check', sql`not ${t.work} or (${t.startTime} is not null and ${t.endTime} is not null)`),
+  ],
+);
+
+/** Absensi: satu baris per karyawan per tanggal kerja (§10.2). */
+export const attendances = pgTable(
+  'attendances',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id),
+    workDate: date('work_date', { mode: 'string' }).notNull(),
+    /** Jadwal saat absen masuk (salinan, supaya perubahan jadwal kemudian tidak mengubah telat). */
+    plannedStart: text('planned_start'),
+    plannedEnd: text('planned_end'),
+    plannedStartAt: ts('planned_start_at'),
+    plannedEndAt: ts('planned_end_at'),
+    checkInAt: ts('check_in_at').notNull(),
+    checkInMethod: text('check_in_method', { enum: ['TABLET', 'GPS', 'OWNER'] }).notNull(),
+    checkInLat: doublePrecision('check_in_lat'),
+    checkInLng: doublePrecision('check_in_lng'),
+    checkInAccuracy: doublePrecision('check_in_accuracy'),
+    checkInDistance: integer('check_in_distance'),
+    checkInDeviceId: uuid('check_in_device_id').references(() => devices.id),
+    checkInBy: uuid('check_in_by').notNull().references(() => users.id),
+    checkOutAt: ts('check_out_at'),
+    checkOutMethod: text('check_out_method', { enum: ['TABLET', 'GPS', 'OWNER'] }),
+    checkOutLat: doublePrecision('check_out_lat'),
+    checkOutLng: doublePrecision('check_out_lng'),
+    checkOutAccuracy: doublePrecision('check_out_accuracy'),
+    checkOutDistance: integer('check_out_distance'),
+    checkOutDeviceId: uuid('check_out_device_id').references(() => devices.id),
+    checkOutBy: uuid('check_out_by').references(() => users.id),
+    /** Catatan saat diisi Owner/penanggung jawab (absen manual, jam pulang terlupa). */
+    note: text('note'),
+    checkOutNote: text('check_out_note'),
+    lateMinutes: integer('late_minutes').notNull().default(0),
+    lateExcusedBy: uuid('late_excused_by').references(() => users.id),
+    lateExcusedAt: ts('late_excused_at'),
+    lateExcuseNote: text('late_excuse_note'),
+    clientId: uuid('client_id'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('attendances_emp_date_uq').on(t.employeeId, t.workDate),
+    uniqueIndex('attendances_client_uq').on(t.outletId, t.clientId).where(sql`${t.clientId} is not null`),
+    index('attendances_date_idx').on(t.outletId, t.workDate),
+    check('attendances_method_check', sql`${t.checkInMethod} in ('TABLET','GPS','OWNER') and (${t.checkOutMethod} is null or ${t.checkOutMethod} in ('TABLET','GPS','OWNER'))`),
+    check('attendances_out_check', sql`${t.checkOutAt} is null or (${t.checkOutAt} >= ${t.checkInAt} and ${t.checkOutMethod} is not null and ${t.checkOutBy} is not null)`),
+    check('attendances_late_check', sql`${t.lateMinutes} >= 0`),
+    check('attendances_owner_note_check', sql`${t.checkInMethod} <> 'OWNER' or length(trim(coalesce(${t.note}, ''))) > 0`),
+  ],
+);
+
+/** Izin / sakit / cuti / alpa, dibayar atau dipotong (§10.2). Salah catat → dibatalkan dengan alasan. */
+export const absences = pgTable(
+  'absences',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id),
+    clientId: uuid('client_id').notNull(),
+    date: date('date', { mode: 'string' }).notNull(),
+    kind: text('kind', { enum: ['IZIN', 'SAKIT', 'CUTI', 'ALPA'] }).notNull(),
+    paid: boolean('paid').notNull(),
+    note: text('note'),
+    recordedBy: uuid('recorded_by').notNull().references(() => users.id),
+    recordedAt: ts('recorded_at').notNull().defaultNow(),
+    status: text('status', { enum: ['ACTIVE', 'VOID'] }).notNull().default('ACTIVE'),
+    voidedBy: uuid('voided_by').references(() => users.id),
+    voidedAt: ts('voided_at'),
+    voidReason: text('void_reason'),
+  },
+  (t) => [
+    uniqueIndex('absences_active_uq').on(t.employeeId, t.date).where(sql`${t.status} = 'ACTIVE'`),
+    uniqueIndex('absences_client_uq').on(t.outletId, t.clientId),
+    index('absences_date_idx').on(t.outletId, t.date),
+    check('absences_kind_check', sql`${t.kind} in ('IZIN','SAKIT','CUTI','ALPA')`),
+    check('absences_status_check', sql`${t.status} in ('ACTIVE','VOID')`),
+    check('absences_void_check', sql`${t.status} <> 'VOID' or (${t.voidedAt} is not null and length(trim(coalesce(${t.voidReason}, ''))) > 0)`),
+  ],
+);
+
+/** Lembur, dicatat Owner (§10.3, G23: nominal diisi manual). */
+export const overtimeEntries = pgTable(
+  'overtime_entries',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id),
+    clientId: uuid('client_id').notNull(),
+    workDate: date('work_date', { mode: 'string' }).notNull(),
+    minutes: integer('minutes').notNull(),
+    amount: money('amount').notNull(),
+    note: text('note'),
+    recordedBy: uuid('recorded_by').notNull().references(() => users.id),
+    recordedAt: ts('recorded_at').notNull().defaultNow(),
+    status: text('status', { enum: ['ACTIVE', 'VOID'] }).notNull().default('ACTIVE'),
+    voidedBy: uuid('voided_by').references(() => users.id),
+    voidedAt: ts('voided_at'),
+    voidReason: text('void_reason'),
+  },
+  (t) => [
+    uniqueIndex('overtime_client_uq').on(t.outletId, t.clientId),
+    index('overtime_emp_idx').on(t.employeeId, t.workDate),
+    check('overtime_numbers_check', sql`${t.minutes} > 0 and ${t.amount} > 0`),
+    check('overtime_status_check', sql`${t.status} in ('ACTIVE','VOID')`),
+    check('overtime_void_check', sql`${t.status} <> 'VOID' or (${t.voidedAt} is not null and length(trim(coalesce(${t.voidReason}, ''))) > 0)`),
+  ],
+);
+
+/** Bonus / insentif per bulan dengan alasan bebas (§10.3). */
+export const bonuses = pgTable(
+  'bonuses',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id),
+    clientId: uuid('client_id').notNull(),
+    period: text('period').notNull(),
+    amount: money('amount').notNull(),
+    reason: text('reason').notNull(),
+    recordedBy: uuid('recorded_by').notNull().references(() => users.id),
+    recordedAt: ts('recorded_at').notNull().defaultNow(),
+    status: text('status', { enum: ['ACTIVE', 'VOID'] }).notNull().default('ACTIVE'),
+    voidedBy: uuid('voided_by').references(() => users.id),
+    voidedAt: ts('voided_at'),
+    voidReason: text('void_reason'),
+  },
+  (t) => [
+    uniqueIndex('bonuses_client_uq').on(t.outletId, t.clientId),
+    index('bonuses_emp_idx').on(t.employeeId, t.period),
+    check('bonuses_period_check', sql`${t.period} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check('bonuses_amount_check', sql`${t.amount} > 0`),
+    check('bonuses_status_check', sql`${t.status} in ('ACTIVE','VOID')`),
+    check('bonuses_void_check', sql`${t.status} <> 'VOID' or (${t.voidedAt} is not null and length(trim(coalesce(${t.voidReason}, ''))) > 0)`),
+  ],
+);
+
+/** Kasbon = piutang karyawan (§10.5). Hanya berkurang lewat potongan slip gaji yang disetujui. */
+export const cashAdvances = pgTable(
+  'cash_advances',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id),
+    /** Nomor kasbon, mis. KB-261214-01. */
+    no: text('no').notNull(),
+    clientId: uuid('client_id').notNull(),
+    amount: money('amount').notNull(),
+    method: text('method', { enum: ['CASH_DRAWER', 'TRANSFER'] }).notNull(),
+    note: text('note'),
+    givenBy: uuid('given_by').notNull().references(() => users.id),
+    givenAt: ts('given_at').notNull().defaultNow(),
+    status: text('status', { enum: ['ACTIVE', 'VOID'] }).notNull().default('ACTIVE'),
+    voidedBy: uuid('voided_by').references(() => users.id),
+    voidedAt: ts('voided_at'),
+    voidReason: text('void_reason'),
+  },
+  (t) => [
+    uniqueIndex('cash_advances_no_uq').on(t.outletId, t.no),
+    uniqueIndex('cash_advances_client_uq').on(t.outletId, t.clientId),
+    index('cash_advances_emp_idx').on(t.employeeId, t.givenAt),
+    check('cash_advances_amount_check', sql`${t.amount} > 0`),
+    check('cash_advances_method_check', sql`${t.method} in ('CASH_DRAWER','TRANSFER')`),
+    check('cash_advances_status_check', sql`${t.status} in ('ACTIVE','VOID')`),
+    check('cash_advances_void_check', sql`${t.status} <> 'VOID' or (${t.voidedAt} is not null and length(trim(coalesce(${t.voidReason}, ''))) > 0)`),
+  ],
+);
+
+/** Payroll satu bulan (periode = YYYY-MM). */
+export const payrollRuns = pgTable(
+  'payroll_runs',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    period: text('period').notNull(),
+    createdBy: uuid('created_by').notNull().references(() => users.id),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('payroll_runs_period_uq').on(t.outletId, t.period), check('payroll_runs_period_check', sql`${t.period} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`)],
+);
+
+/**
+ * Slip gaji: Draft → Approved → Paid (§10.4). Selama Draft angka dihitung langsung dari absensi, lembur, bonus,
+ * kasbon; isian Owner disimpan di kolom *_override / adjustments. Saat disetujui angka dibekukan (payslip_lines).
+ * Dibayar penuh sekaligus: paid_amount = net_pay (dicek database).
+ */
+export const payslips = pgTable(
+  'payslips',
+  {
+    id: uuid('id').primaryKey(),
+    outletId: uuid('outlet_id').notNull().references(() => outlets.id),
+    runId: uuid('run_id').notNull().references(() => payrollRuns.id),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id),
+    period: text('period').notNull(),
+    status: text('status', { enum: ['DRAFT', 'APPROVED', 'PAID'] }).notNull().default('DRAFT'),
+    excluded: boolean('excluded').notNull().default(false),
+    baseOverride: money('base_override'),
+    lateOverride: money('late_override'),
+    absenceOverride: money('absence_override'),
+    kasbonDeduction: money('kasbon_deduction'),
+    adjustments: jsonb('adjustments').notNull().default(sql`'[]'::jsonb`),
+    overrideNote: text('override_note'),
+    /** Ringkasan absensi saat disetujui (hari hadir, telat, tidak hadir, lembur) untuk slip. */
+    summary: jsonb('summary'),
+    earnings: money('earnings'),
+    salaryDeductions: money('salary_deductions'),
+    kasbonAmount: money('kasbon_amount'),
+    netPay: money('net_pay'),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    approvedAt: ts('approved_at'),
+    paidAmount: money('paid_amount'),
+    paidMethod: text('paid_method', { enum: ['CASH_DRAWER', 'TRANSFER'] }),
+    paidOn: date('paid_on', { mode: 'string' }),
+    paidBy: uuid('paid_by').references(() => users.id),
+    paidAt: ts('paid_at'),
+    paidProofFileId: uuid('paid_proof_file_id').references(() => files.id),
+    payNote: text('pay_note'),
+    updatedBy: uuid('updated_by').references(() => users.id),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('payslips_run_emp_uq').on(t.runId, t.employeeId),
+    index('payslips_emp_idx').on(t.employeeId, t.period),
+    check('payslips_status_check', sql`${t.status} in ('DRAFT','APPROVED','PAID')`),
+    check('payslips_excluded_check', sql`not ${t.excluded} or ${t.status} = 'DRAFT'`),
+    check(
+      'payslips_frozen_check',
+      sql`${t.status} = 'DRAFT' or (${t.earnings} is not null and ${t.salaryDeductions} is not null and ${t.kasbonAmount} is not null and ${t.netPay} is not null and ${t.netPay} >= 0 and ${t.kasbonAmount} >= 0 and ${t.netPay} = ${t.earnings} - ${t.salaryDeductions} - ${t.kasbonAmount} and ${t.approvedAt} is not null and ${t.approvedBy} is not null)`,
+    ),
+    // Gaji dibayar penuh, tidak parsial (§10.4, §16).
+    check(
+      'payslips_paid_full_check',
+      sql`${t.status} <> 'PAID' or (${t.paidAmount} = ${t.netPay} and ${t.paidMethod} in ('CASH_DRAWER','TRANSFER') and ${t.paidOn} is not null and ${t.paidAt} is not null and ${t.paidBy} is not null)`,
+    ),
+    check('payslips_paid_only_when_paid', sql`${t.status} = 'PAID' or ${t.paidAmount} is null`),
+  ],
+);
+
+/** Rincian slip yang dibekukan saat disetujui. Hanya bertambah. */
+export const payslipLines = pgTable(
+  'payslip_lines',
+  {
+    id: uuid('id').primaryKey(),
+    payslipId: uuid('payslip_id').notNull().references(() => payslips.id),
+    lineNo: integer('line_no').notNull(),
+    kind: text('kind', { enum: ['BASE', 'OVERTIME', 'BONUS', 'ADDITION', 'LATE_DEDUCTION', 'ABSENCE_DEDUCTION', 'OTHER_DEDUCTION', 'KASBON_DEDUCTION'] }).notNull(),
+    label: text('label').notNull(),
+    amount: money('amount').notNull(),
+  },
+  (t) => [
+    uniqueIndex('payslip_lines_no_uq').on(t.payslipId, t.lineNo),
+    check('payslip_lines_amount_check', sql`${t.amount} >= 0`),
+    check('payslip_lines_kind_check', sql`${t.kind} in ('BASE','OVERTIME','BONUS','ADDITION','LATE_DEDUCTION','ABSENCE_DEDUCTION','OTHER_DEDUCTION','KASBON_DEDUCTION')`),
   ],
 );

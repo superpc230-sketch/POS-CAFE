@@ -36,6 +36,7 @@ export const ACCOUNTS = [
   { code: '2103', name: 'Barang datang belum diisi nominal', type: 'LIABILITY' },
   { code: '2104', name: 'Utang pajak penjualan', type: 'LIABILITY' },
   { code: '2105', name: 'Pembayaran tagihan yang belum ditutup', type: 'LIABILITY' },
+  { code: '2106', name: 'Utang gaji karyawan (slip disetujui, belum dibayar)', type: 'LIABILITY' },
   { code: '3101', name: 'Modal / setoran Owner', type: 'EQUITY' },
   { code: '3102', name: 'Penarikan Owner (prive)', type: 'EQUITY' },
   { code: '4101', name: 'Penjualan makanan', type: 'REVENUE' },
@@ -228,6 +229,10 @@ export const CASH_MOVEMENT_KINDS = [
   'BOOKING_DP',
   'BOOKING_DP_VOID',
   'BOOKING_REFUND',
+  // Fase 6: kasbon tunai dari laci (dan pembatalannya), gaji dibayar tunai dari laci. Dicatat otomatis dari menu Gaji.
+  'CASH_ADVANCE',
+  'CASH_ADVANCE_VOID',
+  'PAYROLL_PAY',
 ] as const;
 export type CashMovementKind = (typeof CASH_MOVEMENT_KINDS)[number];
 
@@ -241,6 +246,9 @@ export const CASH_MOVEMENT_LABEL: Record<CashMovementKind, string> = {
   BOOKING_DP: 'DP booking tunai diterima',
   BOOKING_DP_VOID: 'DP booking tunai dibatalkan (salah catat)',
   BOOKING_REFUND: 'DP booking dikembalikan tunai',
+  CASH_ADVANCE: 'Kasbon karyawan (tunai)',
+  CASH_ADVANCE_VOID: 'Kasbon dibatalkan (salah catat), uang kembali',
+  PAYROLL_PAY: 'Gaji dibayar tunai',
 };
 
 /** Asal uang tambahan / tujuan uang yang dipindah dari laci. */
@@ -275,6 +283,13 @@ export function journalForCashMovement(m: { kind: CashMovementKind; amount: numb
       return finalizeLines(move('1101', '2101', m.amount));
     case 'BOOKING_REFUND':
       return finalizeLines(move('2101', '1101', out));
+    case 'CASH_ADVANCE':
+    case 'CASH_ADVANCE_VOID':
+      // Kasbon = piutang karyawan, BUKAN beban (§9.4, §16).
+      return finalizeLines(move('1301', '1101', out));
+    case 'PAYROLL_PAY':
+      // Gaji yang sudah diakui saat slip disetujui; pembayaran melunasi utang gaji.
+      return finalizeLines(move('2106', '1101', out));
   }
 }
 
@@ -338,7 +353,7 @@ export function journalForReimbursementPaid(r: { amount: number; method: Reimbur
   return finalizeLines(move('2102', r.method === 'BANK' ? '1104' : '3101', r.amount));
 }
 
-// --- DP booking (dipakai sejak Fase 5) dan aturan Fase 6 payroll (sudah diuji, dipakai nanti). ---
+// --- DP booking (Fase 5), kasbon dan gaji (Fase 6). ---
 
 export type MoneySource = 'CASH_DRAWER' | 'QRIS' | 'BANK';
 const sourceAccount = (s: MoneySource): AccountCode => (s === 'CASH_DRAWER' ? '1101' : s === 'QRIS' ? '1105' : '1104');
@@ -363,14 +378,27 @@ export function journalForDepositRefund(d: { amount: number; source: MoneySource
 export function journalForCashAdvance(k: { amount: number; source: MoneySource }) {
   return finalizeLines(move('1301', sourceAccount(k.source), k.amount));
 }
-/** Gaji dibayar: beban gaji; potongan kasbon mengurangi piutang karyawan. */
-export function journalForPayroll(p: { gross: number; kasbonDeduction: number; source: MoneySource }) {
-  if (p.kasbonDeduction > p.gross) throw new Error('Potongan kasbon melebihi gaji.');
+/** Kasbon lewat transfer dibatalkan (salah catat): kebalikan dari pencairan. */
+export function journalForCashAdvanceVoid(k: { amount: number; source: MoneySource }) {
+  return finalizeLines(move(sourceAccount(k.source), '1301', k.amount));
+}
+/**
+ * Slip gaji disetujui (§10.4): beban gaji diakui sebesar pendapatan dikurangi potongan gaji (telat, tidak hadir,
+ * potongan lain); potongan kasbon melunasi piutang karyawan; sisanya utang gaji sampai dibayar.
+ */
+export function journalForPayslipApproved(p: { earnings: number; salaryDeductions: number; kasbon: number }) {
+  const expense = p.earnings - p.salaryDeductions;
+  const net = expense - p.kasbon;
+  if (expense < 0 || net < 0) throw new Error('Gaji bersih minus.');
   return finalizeLines([
-    { account: '5301', amount: p.gross },
-    { account: '1301', amount: -p.kasbonDeduction },
-    { account: sourceAccount(p.source), amount: -(p.gross - p.kasbonDeduction) },
+    { account: '5301', amount: expense },
+    { account: '1301', amount: -p.kasbon },
+    { account: '2106', amount: -net },
   ]);
+}
+/** Gaji dibayar penuh lewat transfer (yang tunai lewat buku kas laci: PAYROLL_PAY). */
+export function journalForPayslipPaid(p: { net: number; source: MoneySource }) {
+  return finalizeLines(move('2106', sourceAccount(p.source), p.net));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -381,7 +409,7 @@ export interface CashParts {
   opening: number;
   /** Penerimaan tunai: pembayaran tagihan tunai (nominal tagihan, sudah dikurangi kembalian). */
   cashSales: number;
-  /** Pengeluaran tunai bersih: uang belanja diambil − sisa kembali + bayar reimbursement. Positif = keluar. */
+  /** Pengeluaran tunai bersih: uang belanja diambil − sisa kembali + bayar reimbursement + kasbon & gaji tunai (Fase 6). Positif = keluar. */
   cashExpenses: number;
   /** Refund tunai: pengembalian DP booking dari laci (Fase 5). Refund transaksi lunas belum ada (K12). */
   cashRefunds: number;
@@ -401,7 +429,7 @@ export function expectedCash(p: CashParts): number {
 export function cashPartsFromMovements(opening: number, cashSales: number, movements: ReadonlyArray<{ kind: CashMovementKind; amount: number }>): CashParts {
   const parts: CashParts = { opening, cashSales, cashExpenses: 0, cashRefunds: 0, ownerWithdrawals: 0, depositsAndAdjustments: 0, bookingDeposits: 0 };
   for (const m of movements) {
-    if (m.kind === 'PETTY_OUT' || m.kind === 'PETTY_RETURN' || m.kind === 'REIMBURSEMENT_PAY') parts.cashExpenses -= m.amount;
+    if (m.kind === 'PETTY_OUT' || m.kind === 'PETTY_RETURN' || m.kind === 'REIMBURSEMENT_PAY' || m.kind === 'CASH_ADVANCE' || m.kind === 'CASH_ADVANCE_VOID' || m.kind === 'PAYROLL_PAY') parts.cashExpenses -= m.amount;
     else if (m.kind === 'OWNER_WITHDRAWAL') parts.ownerWithdrawals -= m.amount;
     else if (m.kind === 'BOOKING_DP' || m.kind === 'BOOKING_DP_VOID') parts.bookingDeposits += m.amount;
     else if (m.kind === 'BOOKING_REFUND') parts.cashRefunds -= m.amount;

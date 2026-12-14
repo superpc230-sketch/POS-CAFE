@@ -9,6 +9,8 @@
 > - K9 diskon: **persen atau nominal yang diketik manual**. Sudah tersedia sejak Fase 1, bisa per item atau per tagihan.
 > - K13 brand: nama **The Five** (Coffee & Resto), logo TF emas di atas cokelat. Sudah dipasang sebagai ikon aplikasi, tanda di bilah atas, dan logo halaman masuk. Font usulan tetap Plus Jakarta Sans.
 
+> **Jawaban sebelum Fase 6 (lihat G22–G26 di dokumen 01):** rentang telat & potongan, lembur, jadwal kerja, dan tanggal gajian **diisi manual oleh Owner**; Akun Saya **boleh** dari HP pribadi; cara cek lokasi absensi diserahkan ke tim teknis (tablet cafe atau GPS dalam radius).
+
 Sesuai blueprint §18 no. 8, hanya keputusan yang **menghalangi Fase 0 dan Fase 1** yang ditanyakan sekarang. TBD lain menunggu fasenya.
 
 ## Untuk memulai Fase 0 (fondasi)

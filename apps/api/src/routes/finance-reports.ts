@@ -24,6 +24,7 @@ import type { Deps } from '../app';
 import type { Db } from '../db/client';
 import { cashPeriods, goodsReceipts, journalEntries, journalLines, pettyCash, reimbursements } from '../db/schema';
 import { badRequest } from '../lib/errors';
+import { canViewPayroll } from '../lib/hr';
 import { outletTimezone } from '../lib/pos';
 import { localDateOf, pendingClosingReviews, postJournals, type PostResult } from '../lib/finance';
 
@@ -39,6 +40,46 @@ async function range(db: Db, req: FastifyRequest<{ Querystring: { from?: string;
 
 async function post(db: Db, outletId: string): Promise<PostResult> {
   return db.transaction((tx) => postJournals(tx, outletId));
+}
+
+const PAYROLL_CASH_KINDS = new Set(['PAYROLL_PAY', 'CASH_ADVANCE', 'CASH_ADVANCE_VOID']);
+const isPayrollEntry = (e: { sourceType: string; kind: string }) =>
+  e.sourceType === 'payslip' || e.sourceType === 'cash_advance' || (e.sourceType === 'cash_movement' && PAYROLL_CASH_KINDS.has(e.kind));
+
+/**
+ * Gaji & kasbon privat (§2.5): bagi yang tidak punya wewenang payroll, jurnal gaji/kasbon digabung per hari
+ * (tanpa rincian per slip/kasbon). Total per akun tetap sama, jadi laporan tetap seimbang.
+ */
+function maskPayroll(rows: JournalEntryRow[]): JournalEntryRow[] {
+  const out: JournalEntryRow[] = [];
+  const merged = new Map<string, JournalEntryRow>();
+  for (const e of rows) {
+    if (!isPayrollEntry(e)) {
+      out.push(e);
+      continue;
+    }
+    let m = merged.get(e.entryDate);
+    if (!m) {
+      m = { id: `payroll-${e.entryDate}`, entryDate: e.entryDate, occurredAt: e.occurredAt, sourceType: 'payroll', kind: 'DAILY', memo: 'Gaji & kasbon karyawan (digabung per hari; rincian hanya untuk Owner/wewenang payroll)', lines: [] };
+      merged.set(e.entryDate, m);
+      out.push(m);
+    }
+    for (const l of e.lines) {
+      const cur = m.lines.find((x) => x.account === l.account && x.category === l.category);
+      const net = toScaled(l.debit, VALUE_DP) - toScaled(l.credit, VALUE_DP);
+      const total = (cur ? toScaled(cur.debit, VALUE_DP) - toScaled(cur.credit, VALUE_DP) : 0n) + net;
+      const debit = fromScaled(total > 0n ? total : 0n, VALUE_DP);
+      const credit = fromScaled(total < 0n ? -total : 0n, VALUE_DP);
+      if (cur) {
+        cur.debit = debit;
+        cur.credit = credit;
+      } else {
+        m.lines.push({ ...l, debit, credit });
+      }
+    }
+  }
+  for (const m of merged.values()) m.lines = m.lines.filter((l) => toScaled(l.debit, VALUE_DP) !== 0n || toScaled(l.credit, VALUE_DP) !== 0n);
+  return out.filter((e) => e.lines.length > 0);
 }
 
 async function entries(db: Db, outletId: string, from: string, to: string, limit: number): Promise<JournalEntryRow[]> {
@@ -120,14 +161,16 @@ export const financeReportRoutes: FastifyPluginAsync<Deps> = async (app, { db })
     const outletId = req.auth!.outletId;
     const { from, to } = await range(db, req);
     await post(db, outletId);
-    return entries(db, outletId, from, to, 1000);
+    const rows = await entries(db, outletId, from, to, 1000);
+    return canViewPayroll(req) ? rows : maskPayroll(rows);
   });
 
   app.get<{ Querystring: { from?: string; to?: string } }>('/finance/journal.csv', PERM, async (req, reply) => {
     const outletId = req.auth!.outletId;
     const { from, to } = await range(db, req);
     await post(db, outletId);
-    const rows = await entries(db, outletId, from, to, 20000);
+    const all = await entries(db, outletId, from, to, 20000);
+    const rows = canViewPayroll(req) ? all : maskPayroll(all);
     const lines = ['Tanggal,Waktu,Keterangan,Kode akun,Nama akun,Kategori,Debit,Kredit'];
     for (const e of rows) {
       for (const l of e.lines) {

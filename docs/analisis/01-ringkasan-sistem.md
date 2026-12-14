@@ -107,6 +107,15 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | G20 | Nama dan logo (TBD 1): **The Five** — *Coffee & Resto*; logo monogram TF dengan cangkir, emas di atas cokelat. File asli: `docs/brand/the-five-logo-asli.jpg`. Warna dasar aplikasi tetap #FDEB9E. |
 | G21 | Printer (TBD 16): merek **EPPOS**; model, lebar kertas, dan koneksi belum dicek. |
 
+### Jawaban Owner sebelum Fase 6 (13 Des 2026)
+| No | Jawaban |
+|---|---|
+| G22 | Rentang telat dan potongan (TBD 10): **diisi manual oleh Owner** di aplikasi. Aplikasi tidak memakai angka bawaan; sebelum diisi, tidak ada potongan telat otomatis. |
+| G23 | Aturan lembur (TBD 11): **diisi manual**. Owner mencatat tanggal, durasi, dan nominal lembur. |
+| G24 | Jadwal kerja dan tanggal gajian (TBD 12): **diisi manual** oleh Owner (jadwal per karyawan, tanggal gajian di Pengaturan). |
+| G25 | Akun Saya dari perangkat pribadi (TBD 13): **boleh** dibuka dari HP pribadi karyawan. |
+| G26 | Validasi lokasi absensi (TBD 14): Owner menyerahkan caranya ke tim teknis. Usulan dipakai: absen di **tablet cafe yang terdaftar**, atau dari **HP pribadi dengan GPS** dalam radius dari titik lokasi cafe yang dipasang Owner (radius dan batas akurasi bisa diubah, lihat P71–P90 di dokumen 08). |
+
 ## Yang masih TBD (Blueprint §14)
 
 | # | Topik | Menghalangi fase |
@@ -120,11 +129,11 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | 7 | ~~Metode valuasi stok~~ | **Selesai (G13):** rata-rata bergerak (moving average). |
 | 8 | ~~Opsi input harga pembelian A/B~~ | **Selesai (G14):** Opsi B — karyawan mengisi barang, jumlah, foto nota; nominal diisi/dicek Owner atau orang yang diberi izin. Data model tetap mendukung keduanya. |
 | 9 | ~~Metode stock opname~~ | **Selesai (G15):** penghitung **boleh melihat** stok sistem (bukan blind count); selisih disetujui Owner. |
-| 10 | Rentang telat dan potongan | Fase 6 |
-| 11 | Aturan lembur | Fase 6 |
-| 12 | Jadwal kerja, tanggal gajian | Fase 6 |
-| 13 | Akses Akun Saya dari perangkat pribadi | Fase 6 |
-| 14 | Validasi lokasi absensi, toleransi GPS | Fase 6 |
+| 10 | ~~Rentang telat dan potongan~~ | **Selesai (G22):** diisi manual oleh Owner. |
+| 11 | ~~Aturan lembur~~ | **Selesai (G23):** dicatat manual oleh Owner. |
+| 12 | ~~Jadwal kerja, tanggal gajian~~ | **Selesai (G24):** diisi manual oleh Owner. |
+| 13 | ~~Akses Akun Saya dari perangkat pribadi~~ | **Selesai (G25):** boleh. |
+| 14 | ~~Validasi lokasi absensi, toleransi GPS~~ | **Selesai (G26):** tablet cafe terdaftar atau GPS dalam radius (usulan teknis, bisa diubah). |
 | 15 | Kebijakan reopen/koreksi transaksi paid | Sementara (G11): tidak bisa diubah sama sekali. |
 | 16 | Printer struk | Sebagian (G5, G21): lebar kertas jadi pengaturan; merek **EPPOS**. Model dan koneksi (Bluetooth/USB) masih perlu dicek, lalu struk diuji di printer asli. |
 | 17 | ~~Cara verifikasi QRIS~~ | **Selesai (G4):** manual oleh kasir. |

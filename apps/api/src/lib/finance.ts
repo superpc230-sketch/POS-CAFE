@@ -19,6 +19,8 @@ import {
   creditOf,
   debitOf,
   expectedCash,
+  journalForCashAdvance,
+  journalForCashAdvanceVoid,
   journalForCashMovement,
   journalForCashOpening,
   journalForClosingDifference,
@@ -28,12 +30,15 @@ import {
   journalForDepositRefund,
   journalForLateCashChange,
   journalForPayment,
+  journalForPayslipApproved,
+  journalForPayslipPaid,
   journalForPettySettlement,
   journalForReceiptAmount,
   journalForReimbursementApproved,
   journalForReimbursementPaid,
   journalForSale,
   journalForStockMovement,
+  periodLabel,
   STOCK_MOVEMENT_LABEL,
   type CashEntryRow,
   type CashMovementKind,
@@ -537,6 +542,50 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
       memo: st.kind === 'FORFEIT' ? `DP booking ${st.code} hangus` : `DP booking ${st.code} dikembalikan (transfer)`,
       lines: st.kind === 'FORFEIT' ? journalForDepositForfeited({ amount: num(st.amount) }) : journalForDepositRefund({ amount: num(st.amount), source: 'BANK' }),
     }));
+  }
+
+  // 11. Kasbon lewat transfer dan pembatalannya (§10.5). Kasbon tunai dari laci dibukukan lewat buku kas (langkah 5).
+  //     Memo tanpa nama karyawan: rincian kasbon privat (§2.5).
+  const advs = await tx.execute<{ id: string; no: string; amount: string; status: string; given_at: Date; voided_at: Date | null; given: boolean }>(sql`
+    select a.id, a.no, a.amount, a.status, a.given_at, a.voided_at,
+      exists (select 1 from journal_entries j where j.source_type = 'cash_advance' and j.source_id = a.id and j.kind = 'GIVEN') as given
+    from cash_advances a
+    where a.outlet_id = ${outletId} and a.method = 'TRANSFER'
+      and (${notPosted('cash_advance', 'a.id', 'GIVEN')} or (a.status = 'VOID' and ${notPosted('cash_advance', 'a.id', 'VOID')}))
+    order by a.given_at`);
+  for (const a of advs) {
+    if (!a.given) {
+      await post(() => ({ sourceType: 'cash_advance', sourceId: a.id, kind: 'GIVEN', occurredAt: toDate(a.given_at), memo: `Kasbon karyawan ${a.no} (transfer)`, lines: journalForCashAdvance({ amount: num(a.amount), source: 'BANK' }) }));
+    }
+    if (a.status === 'VOID') {
+      await post(() => ({ sourceType: 'cash_advance', sourceId: a.id, kind: 'VOID', occurredAt: toDate(a.voided_at ?? a.given_at), memo: `Kasbon ${a.no} dibatalkan`, lines: journalForCashAdvanceVoid({ amount: num(a.amount), source: 'BANK' }) }));
+    }
+  }
+
+  // 12. Slip gaji disetujui → beban gaji, potongan kasbon, utang gaji. Dibayar lewat transfer → utang gaji lunas.
+  //     Dibayar tunai dari laci dibukukan lewat buku kas (PAYROLL_PAY, langkah 5).
+  const slips = await tx.execute<{ id: string; period: string; status: string; earnings: string; salary_deductions: string; kasbon_amount: string; net_pay: string; approved_at: Date; paid_at: Date | null; paid_method: string | null; approved: boolean }>(sql`
+    select p.id, p.period, p.status, p.earnings, p.salary_deductions, p.kasbon_amount, p.net_pay, p.approved_at, p.paid_at, p.paid_method,
+      exists (select 1 from journal_entries j where j.source_type = 'payslip' and j.source_id = p.id and j.kind = 'APPROVED') as approved
+    from payslips p
+    where p.outlet_id = ${outletId} and p.status in ('APPROVED','PAID')
+      and (${notPosted('payslip', 'p.id', 'APPROVED')}
+        or (p.status = 'PAID' and p.paid_method = 'TRANSFER' and p.net_pay > 0 and ${notPosted('payslip', 'p.id', 'PAID')}))
+    order by p.approved_at`);
+  for (const p of slips) {
+    if (!p.approved) {
+      await post(() => ({
+        sourceType: 'payslip',
+        sourceId: p.id,
+        kind: 'APPROVED',
+        occurredAt: toDate(p.approved_at),
+        memo: `Gaji karyawan ${periodLabel(p.period)} disetujui`,
+        lines: journalForPayslipApproved({ earnings: num(p.earnings), salaryDeductions: num(p.salary_deductions), kasbon: num(p.kasbon_amount) }),
+      }));
+    }
+    if (p.status === 'PAID' && p.paid_method === 'TRANSFER' && num(p.net_pay) > 0) {
+      await post(() => ({ sourceType: 'payslip', sourceId: p.id, kind: 'PAID', occurredAt: toDate(p.paid_at ?? p.approved_at), memo: `Gaji karyawan ${periodLabel(p.period)} dibayar (transfer)`, lines: journalForPayslipPaid({ net: num(p.net_pay), source: 'BANK' }) }));
+    }
   }
 
   const reviews = await tx.execute<{ id: string; amount: string; reviewed_at: Date; seq: number }>(sql`
