@@ -151,3 +151,18 @@ export async function createStaff(
   }
   return { agent, userId: acct.body.user.id, employeeId: emp.body.id, password };
 }
+
+/**
+ * Jalankan Cek Data (Fase 7) untuk semua outlet dan kembalikan hasil yang "tidak cocok" (ERROR) beserta rinciannya.
+ * Dipanggil di akhir file tes: skenario yang realistis harus tetap konsisten (rekonsiliasi lulus).
+ */
+export async function dataCheckErrors(db: Db): Promise<string[]> {
+  const { runDataChecks } = await import('../src/lib/integrity');
+  const outlets = [...(await db.execute<{ id: string }>(sql`select id from outlets`))];
+  const out: string[] = [];
+  for (const o of outlets) {
+    const report = await runDataChecks(db, o.id);
+    for (const r of report.results) if (r.status === 'ERROR') out.push(`${r.id}: ${r.summary} ${r.details.join(' | ')}`);
+  }
+  return out;
+}

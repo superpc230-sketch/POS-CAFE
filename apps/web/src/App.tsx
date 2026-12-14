@@ -7,6 +7,7 @@ import { Alert, Button, EmptyState, Spinner } from './components/ui';
 import { AccessPage } from './pages/AccessPage';
 import { AccountPage } from './pages/AccountPage';
 import { AuditPage } from './pages/AuditPage';
+import { DataCheckPage } from './pages/DataCheckPage';
 import { AuthLayout } from './pages/AuthLayout';
 import { DevicesPage } from './pages/DevicesPage';
 import { EmployeeDetailPage } from './pages/EmployeeDetailPage';
@@ -159,6 +160,7 @@ function AppRoutes() {
         <Route path="/pengaturan/meja" element={<OwnerOnly><TableSettingsPage /></OwnerOnly>} />
         <Route path="/perangkat" element={<OwnerOnly><DevicesPage /></OwnerOnly>} />
         <Route path="/sinkron" element={<SyncResolverOnly><SyncPage /></SyncResolverOnly>} />
+        <Route path="/cek-data" element={<OwnerOnly><DataCheckPage /></OwnerOnly>} />
         <Route path="/kasir" element={<RequirePermission permission={KASIR}><PosPage /></RequirePermission>} />
         <Route path="/riwayat" element={<RequirePermission permission="pos.history.view"><HistoryPage /></RequirePermission>} />
         <Route path="/laporan" element={<RequirePermission permission="pos.reports.view"><ReportsPage /></RequirePermission>} />

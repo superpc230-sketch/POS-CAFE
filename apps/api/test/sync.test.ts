@@ -11,7 +11,7 @@ import { sql } from 'drizzle-orm';
 import { resumeChallengeString, type PosEventType, type PosSnapshot, type PosSyncResult, type SessionDetail, type SyncIssueRow } from '@pos/shared';
 import { newId } from '../src/lib/ids';
 import { signEvent } from '../src/lib/device-keys';
-import { Agent, createStaff, freshApp, OWNER_PASSWORD, setupOwner, type TestCtx } from './helpers';
+import { Agent, createStaff, dataCheckErrors, freshApp, OWNER_PASSWORD, setupOwner, type TestCtx } from './helpers';
 
 let ctx: TestCtx;
 let owner: Agent; // browser Owner (bukan tablet)
@@ -452,5 +452,11 @@ describe('Status tablet, peran offline, dan lanjut sesi', () => {
     expect((await d2.post('/api/pos/sync', { events: [] })).status).toBe(403);
     expect((await owner.post('/api/pos/sync', { events: [] })).status).toBe(403);
     expect((await new Agent(ctx.app).shareDeviceWith(tablet).post('/api/pos/sync', { events: new Array(51).fill({}) })).status).toBe(400);
+  });
+});
+
+describe('Cek data (Fase 7) setelah semua skenario di atas', () => {
+  it('semua rekonsiliasi cocok (tidak ada yang "tidak cocok")', async () => {
+    expect(await dataCheckErrors(ctx.db)).toEqual([]);
   });
 });

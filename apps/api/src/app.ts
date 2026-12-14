@@ -39,6 +39,7 @@ import { karaokeRoutes } from './routes/karaoke';
 import { assetRoutes } from './routes/assets';
 import { hrRoutes } from './routes/hr';
 import { payrollRoutes } from './routes/payroll';
+import { dataCheckRoutes } from './routes/data-check';
 
 export type Access = 'public' | 'user' | 'owner';
 
@@ -224,6 +225,7 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
       await api.register(assetRoutes, deps);
       await api.register(hrRoutes, deps);
       await api.register(payrollRoutes, deps);
+      await api.register(dataCheckRoutes, deps);
     },
     { prefix: '/api' },
   );

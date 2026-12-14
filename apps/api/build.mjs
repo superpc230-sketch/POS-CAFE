@@ -14,6 +14,6 @@ const common = {
   alias: { '@pos/shared': '../../packages/shared/src/index.ts' },
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
 };
-await build({ ...common, entryPoints: { main: 'src/main.ts', migrate: 'src/cli/migrate.ts', 'reset-owner': 'src/cli/reset-owner.ts' }, outdir: 'dist' });
+await build({ ...common, entryPoints: { main: 'src/main.ts', migrate: 'src/cli/migrate.ts', 'reset-owner': 'src/cli/reset-owner.ts', 'check-data': 'src/cli/check-data.ts' }, outdir: 'dist' });
 cpSync('drizzle', 'dist/drizzle', { recursive: true });
 console.log('API build selesai → dist/');

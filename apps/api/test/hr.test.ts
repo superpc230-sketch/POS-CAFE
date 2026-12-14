@@ -23,7 +23,7 @@ import {
   type ScheduleBoard,
 } from '@pos/shared';
 import { newId } from '../src/lib/ids';
-import { Agent, createStaff, freshApp, OWNER_PASSWORD, setupOwner, type TestCtx } from './helpers';
+import { Agent, createStaff, dataCheckErrors, freshApp, OWNER_PASSWORD, setupOwner, type TestCtx } from './helpers';
 
 const TZ = 'Asia/Jakarta';
 const MIN = 60_000;
@@ -413,5 +413,11 @@ describe('Penjaga database absensi', () => {
     await expectDbReject(ctx.db.execute(sql`update attendances set check_in_at = check_in_at - interval '1 hour'`), /tidak bisa diubah/);
     await expectDbReject(ctx.db.execute(sql`update cash_advances set amount = 1`), /tidak bisa diubah/);
     await expectDbReject(ctx.db.execute(sql`delete from employee_salaries`), /tidak boleh dihapus/);
+  });
+});
+
+describe('Cek data (Fase 7) setelah semua skenario di atas', () => {
+  it('semua rekonsiliasi cocok (tidak ada yang "tidak cocok")', async () => {
+    expect(await dataCheckErrors(ctx.db)).toEqual([]);
   });
 });

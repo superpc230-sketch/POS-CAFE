@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { localParts, type AssetsResponse, type BookingListResponse, type BookingRow, type CashBookResponse, type FinanceReportResponse, type KaraokeResponse, type KaraokeRow, type SessionDetail } from '@pos/shared';
 import { newId } from '../src/lib/ids';
-import { Agent, createStaff, freshApp, setupOwner, type TestCtx } from './helpers';
+import { Agent, createStaff, dataCheckErrors, freshApp, setupOwner, type TestCtx } from './helpers';
 
 const TZ = 'Asia/Jakarta';
 const TINY_JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]).toString('base64');
@@ -514,5 +514,11 @@ describe('Jurnal tetap seimbang', () => {
     const [x] = await ctx.db.execute<{ n: number }>(sql`
       select count(*)::int as n from (select entry_id from journal_lines group by entry_id having sum(debit) <> sum(credit)) x`);
     expect(x!.n).toBe(0);
+  });
+});
+
+describe('Cek data (Fase 7) setelah semua skenario di atas', () => {
+  it('semua rekonsiliasi cocok (tidak ada yang "tidak cocok")', async () => {
+    expect(await dataCheckErrors(ctx.db)).toEqual([]);
   });
 });

@@ -11,7 +11,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env src/cli/migrate.ts",
-    "owner:reset": "tsx --env-file-if-exists=.env src/cli/reset-owner.ts"
+    "owner:reset": "tsx --env-file-if-exists=.env src/cli/reset-owner.ts",
+    "data:check": "tsx --env-file-if-exists=.env src/cli/check-data.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

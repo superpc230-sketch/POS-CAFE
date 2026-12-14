@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import type { SessionDetail } from '@pos/shared';
 import { newId } from '../src/lib/ids';
-import { Agent, createStaff, freshApp, setupOwner, type TestCtx } from './helpers';
+import { Agent, createStaff, dataCheckErrors, freshApp, setupOwner, type TestCtx } from './helpers';
 
 let ctx: TestCtx;
 let owner: Agent;
@@ -537,5 +537,11 @@ describe('Riwayat dan dashboard', () => {
       expect(actions, a).toContain(a);
     }
     expect(audit.filter((a) => a.action === 'pos.session.paid').every((a) => a.actorUserId === kasirId)).toBe(true);
+  });
+});
+
+describe('Cek data (Fase 7) setelah semua skenario di atas', () => {
+  it('semua rekonsiliasi cocok (tidak ada yang "tidak cocok")', async () => {
+    expect(await dataCheckErrors(ctx.db)).toEqual([]);
   });
 });

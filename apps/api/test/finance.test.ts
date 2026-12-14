@@ -19,7 +19,7 @@ import type {
   StockItemRow,
 } from '@pos/shared';
 import { newId } from '../src/lib/ids';
-import { Agent, createStaff, freshApp, setupOwner, type TestCtx } from './helpers';
+import { Agent, createStaff, dataCheckErrors, freshApp, setupOwner, type TestCtx } from './helpers';
 
 let ctx: TestCtx;
 let owner: Agent;
@@ -373,5 +373,11 @@ describe('Penjaga database', () => {
       }),
       /tidak seimbang/,
     );
+  });
+});
+
+describe('Cek data (Fase 7) setelah semua skenario di atas', () => {
+  it('semua rekonsiliasi cocok (tidak ada yang "tidak cocok")', async () => {
+    expect(await dataCheckErrors(ctx.db)).toEqual([]);
   });
 });

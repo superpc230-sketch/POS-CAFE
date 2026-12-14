@@ -14,3 +14,4 @@ export * from './booking';
 export * from './booking-types';
 export * from './hr';
 export * from './hr-types';
+export * from './integrity';
