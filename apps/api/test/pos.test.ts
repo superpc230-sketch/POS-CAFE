@@ -4,9 +4,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import type { SessionDetail } from '@pos/shared';
+import { PAID_QUEUE_HOURS, type SessionDetail } from '@pos/shared';
 import { newId } from '../src/lib/ids';
-import { Agent, createStaff, dataCheckErrors, freshApp, setupOwner, type TestCtx } from './helpers';
+import { Agent, createStaff, dataCheckErrors, freshApp, OWNER_PASSWORD, setupOwner, type TestCtx } from './helpers';
 
 let ctx: TestCtx;
 let owner: Agent;
@@ -419,6 +419,30 @@ describe('Pembayaran (§4.4): split, QRIS manual, tunai', () => {
     const nasi = board.queue.find((q: { sessionId: string; name: string }) => q.sessionId === s.id && q.name === 'Nasi Goreng');
     expect(nasi).toMatchObject({ sessionStatus: 'PAID', isDone: false });
     expect((await kasir.post(`/api/pos/items/${nasi.id}/check`, { checked: true })).status).toBe(200);
+  });
+
+  it('item belum dicentang dari tagihan lunas hilang dari antrean & foto tablet setelah PAID_QUEUE_HOURS jam (PROPOSED Fase 7)', async () => {
+    // Tablet POS (untuk foto data offline): Owner mendaftarkan browser ini.
+    const tablet = new Agent(ctx.app);
+    expect((await tablet.post('/api/auth/login', { username: 'owner', password: OWNER_PASSWORD })).status).toBe(200);
+    expect((await tablet.post('/api/devices/this', { name: 'Tablet Antrean' })).status).toBe(201);
+    const r = await kasir.post<SessionDetail>('/api/pos/sessions', { id: newId(), kind: 'TAKEAWAY', customerName: 'Lupa Centang' });
+    const t = await sendOrder(kasir, r.body.id, [{ menuItemId: ids.nasi!, qty: 1 }]);
+    expect((await pay(kasir, t, { method: 'CASH', amount: t.totals.total, cashReceived: t.totals.total })).status).toBe(201);
+    const inQueue = async () => ((await kasir.get('/api/pos/board')).body.queue as { sessionId: string }[]).some((q) => q.sessionId === t.id);
+    const inSnapshot = async () => ((await tablet.get('/api/pos/sync/snapshot')).body.sessions as { id: string }[]).some((x) => x.id === t.id);
+    expect(await inQueue()).toBe(true);
+    expect(await inSnapshot()).toBe(true);
+    // Mundurkan waktu tutup (hanya di tes; penjaga database dimatikan sesaat oleh pemilik tabel).
+    await ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`alter table table_sessions disable trigger table_sessions_closed_immutable`);
+      await tx.execute(sql`update table_sessions set closed_at = now() - make_interval(hours => ${PAID_QUEUE_HOURS + 1}) where id = ${t.id}`);
+      await tx.execute(sql`alter table table_sessions enable trigger table_sessions_closed_immutable`);
+    });
+    expect(await inQueue()).toBe(false);
+    expect(await inSnapshot()).toBe(false);
+    // Tagihan tetap ada di riwayat.
+    expect((await kasir.get<SessionDetail>(`/api/pos/sessions/${t.id}`)).body.status).toBe('PAID');
   });
 
   it('dua pembayaran bersamaan tidak bisa melebihi total (kunci baris)', async () => {

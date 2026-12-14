@@ -26,4 +26,7 @@ dropdb --maintenance-db=postgres "$PGDATABASE"
 createdb --maintenance-db=postgres "$PGDATABASE"
 pg_restore --no-owner --no-privileges --exit-on-error -d "$PGDATABASE" "$TMP"
 rm -f "$TMP"
+# Hasil pemulihan belum punya statistik tabel; tanpa ini laporan pertama bisa sangat lambat (uji Fase 7).
+log "Memperbarui statistik database…"
+psql -q -d "$PGDATABASE" -c "ANALYZE"
 log "PEMULIHAN SELESAI dalam $(( $(date +%s) - START )) detik. Nyalakan aplikasi: docker compose start app"

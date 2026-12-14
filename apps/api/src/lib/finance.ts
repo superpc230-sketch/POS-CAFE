@@ -9,7 +9,7 @@
  * - database menolak jurnal yang tidak seimbang (migrasi 0010).
  */
 import type { FastifyRequest } from 'fastify';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import {
   CASH_MOVEMENT_LABEL,
@@ -69,8 +69,15 @@ export function can(req: FastifyRequest, permission: string): boolean {
 // Tanggal lokal
 // ---------------------------------------------------------------------------------------------
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
 export function localDateOf(d: Date, tz: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  let f = dateFormats.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+    dateFormats.set(tz, f);
+  }
+  return f.format(d);
 }
 
 const toDate = (v: unknown) => (v instanceof Date ? v : new Date(String(v)));
@@ -278,29 +285,47 @@ interface JournalInput {
   lines: JournalLine[];
 }
 
-async function insertJournal(tx: Tx, outletId: string, tz: string, e: JournalInput): Promise<boolean> {
-  const id = newId();
-  const ins = await tx
-    .insert(journalEntries)
-    .values({
-      id,
-      outletId,
-      entryDate: localDateOf(e.occurredAt, tz),
-      occurredAt: e.occurredAt,
-      sourceType: e.sourceType,
-      sourceId: e.sourceId,
-      kind: e.kind,
-      memo: e.memo.slice(0, 200),
-    })
-    .onConflictDoNothing()
-    .returning({ id: journalEntries.id });
-  if (!ins.length) return false;
-  if (e.lines.length) {
-    await tx.insert(journalLines).values(
-      e.lines.map((l, i) => ({ id: newId(), entryId: id, lineNo: i + 1, accountCode: l.account, debit: debitOf(l), credit: creditOf(l), category: l.category ?? null })),
-    );
+/** Baris per perintah INSERT saat membukukan banyak jurnal sekaligus (mis. pertama kali setelah lama tidak dibuka). */
+const JOURNAL_BATCH = 500;
+/** Jumlah jurnal baru dalam sekali pembukuan yang membuat statistik tabel jurnal diperbarui. */
+const ANALYZE_AFTER_POSTED = 5_000;
+
+/**
+ * Simpan sekumpulan jurnal dalam beberapa perintah besar (bukan satu per satu).
+ * Jurnal yang sudah ada (kunci unik sumber+jenis) dilewati; baris jurnal hanya disimpan untuk jurnal yang benar-benar baru.
+ * Keseimbangan tiap jurnal tetap diperiksa database saat transaksi selesai (trigger migrasi 0010).
+ */
+async function insertJournals(tx: Tx, outletId: string, tz: string, list: JournalInput[]): Promise<number> {
+  let posted = 0;
+  for (let i = 0; i < list.length; i += JOURNAL_BATCH) {
+    const chunk = list.slice(i, i + JOURNAL_BATCH).map((e) => ({ id: newId(), e }));
+    const ins = await tx
+      .insert(journalEntries)
+      .values(
+        chunk.map(({ id, e }) => ({
+          id,
+          outletId,
+          entryDate: localDateOf(e.occurredAt, tz),
+          occurredAt: e.occurredAt,
+          sourceType: e.sourceType,
+          sourceId: e.sourceId,
+          kind: e.kind,
+          memo: e.memo.slice(0, 200),
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ id: journalEntries.id });
+    if (!ins.length) continue;
+    posted += ins.length;
+    const fresh = new Set(ins.map((r) => r.id));
+    const lines = chunk
+      .filter(({ id }) => fresh.has(id))
+      .flatMap(({ id, e }) =>
+        e.lines.map((l, n) => ({ id: newId(), entryId: id, lineNo: n + 1, accountCode: l.account, debit: debitOf(l), credit: creditOf(l), category: l.category ?? null })),
+      );
+    for (let j = 0; j < lines.length; j += JOURNAL_BATCH) await tx.insert(journalLines).values(lines.slice(j, j + JOURNAL_BATCH));
   }
-  return true;
+  return posted;
 }
 
 const notPosted = (type: string, idCol: string, kind: string | ReturnType<typeof sql>) =>
@@ -316,25 +341,45 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`journal:${outletId}`}))`);
   const tz = await outletTimezone(tx, outletId);
   const result: PostResult = { posted: 0, problems: 0 };
+  // Jurnal dikumpulkan dulu lalu disimpan bersama-sama; antrean selalu dikosongkan sebelum membaca bagian
+  // berikutnya, sehingga setiap bagian tetap melihat jurnal yang dibuat bagian sebelumnya.
+  let queue: JournalInput[] = [];
+  const flush = async () => {
+    if (!queue.length) return;
+    const list = queue;
+    queue = [];
+    result.posted += await insertJournals(tx, outletId, tz, list);
+  };
   const post = async (build: () => JournalInput) => {
-    let e: JournalInput;
     try {
-      e = build();
+      queue.push(build());
     } catch {
       result.problems += 1; // rincian tidak cocok; dicatat sebagai masalah, tidak menghentikan pembukuan lain
       return;
     }
-    if (await insertJournal(tx, outletId, tz, e)) result.posted += 1;
+    if (queue.length >= JOURNAL_BATCH * 4) await flush();
+  };
+  const read = async <T extends Record<string, unknown>>(query: SQL) => {
+    await flush();
+    return tx.execute<T>(query);
   };
 
   // 1. Pembayaran tagihan diterima / dibatalkan.
-  const pays = await tx.execute<{ id: string; method: 'CASH' | 'QRIS' | 'DEPOSIT'; amount: string; created_at: Date; status: string; cancelled_at: Date | null; bill_no: string; received: boolean }>(sql`
-    select p.id, p.method, p.amount, p.created_at, p.status, p.cancelled_at, s.bill_no,
-      exists (select 1 from journal_entries j where j.source_type = 'payment' and j.source_id = p.id and j.kind = 'RECEIVED') as received
-    from payments p join table_sessions s on s.id = p.session_id
-    where p.outlet_id = ${outletId} and p.verified_at is not null
-      and (${notPosted('payment', 'p.id', 'RECEIVED')} or (p.status = 'CANCELLED' and ${notPosted('payment', 'p.id', 'CANCELLED')}))
-    order by p.created_at`);
+  const pays = await read<{ id: string; method: 'CASH' | 'QRIS' | 'DEPOSIT'; amount: string; created_at: Date; status: string; cancelled_at: Date | null; bill_no: string; received: boolean }>(sql`
+    select * from (
+      -- Belum dibukukan sama sekali. (Dua bagian terpisah, bukan "A atau B", supaya database bisa memakai
+      -- anti-join yang cepat: uji data setahun 300 ms → 40 ms.)
+      select p.id, p.method, p.amount, p.created_at, p.status, p.cancelled_at, s.bill_no, false as received
+      from payments p join table_sessions s on s.id = p.session_id
+      where p.outlet_id = ${outletId} and p.verified_at is not null and ${notPosted('payment', 'p.id', 'RECEIVED')}
+      union all
+      -- Sudah dibukukan diterima, lalu dibatalkan dan pembatalannya belum dibukukan.
+      select p.id, p.method, p.amount, p.created_at, p.status, p.cancelled_at, s.bill_no, true as received
+      from payments p join table_sessions s on s.id = p.session_id
+      where p.outlet_id = ${outletId} and p.verified_at is not null and p.status = 'CANCELLED'
+        and not ${notPosted('payment', 'p.id', 'RECEIVED')} and ${notPosted('payment', 'p.id', 'CANCELLED')}
+    ) x
+    order by x.created_at`);
   for (const p of pays) {
     const label = p.method === 'CASH' ? 'tunai' : p.method === 'QRIS' ? 'QRIS' : 'DP booking';
     if (!p.received) {
@@ -346,7 +391,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
   }
 
   // 2. Tagihan lunas → pendapatan (makanan/minuman), diskon, pajak.
-  const sales = await tx.execute<{ id: string; bill_no: string; closed_at: Date; subtotal: string; discount_total: string; tax_amount: string; charge_total: string; total: string; drink: string }>(sql`
+  const sales = await read<{ id: string; bill_no: string; closed_at: Date; subtotal: string; discount_total: string; tax_amount: string; charge_total: string; total: string; drink: string }>(sql`
     select s.id, s.bill_no, s.closed_at, s.subtotal, s.discount_total, s.tax_amount, s.charge_total, s.total,
       coalesce((select sum((i.qty - i.cancelled_qty) * i.unit_price_snapshot) from order_items i where i.session_id = s.id and i.station = 'DRINK'), 0) as drink
     from table_sessions s
@@ -373,7 +418,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
   }
 
   // 3. Mutasi stok → persediaan / HPP / waste / konsumsi internal / selisih stok.
-  const moves = await tx.execute<{ id: string; kind: StockMovementKindForJournal; value_delta: string; variance: string; at: Date; name: string }>(sql`
+  const moves = await read<{ id: string; kind: StockMovementKindForJournal; value_delta: string; variance: string; at: Date; name: string }>(sql`
     select m.id, m.kind, m.value_delta, m.variance, m.at, si.name
     from stock_movements m join stock_items si on si.id = m.stock_item_id
     where m.outlet_id = ${outletId} and ${notPosted('stock_movement', 'm.id', sql`m.kind`)}
@@ -390,7 +435,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
   }
 
   // 4. Nominal nota barang datang diisi/dikoreksi → melunasi penampung dari sumber uang.
-  const amounts = await tx.execute<{ id: string; amount: string; paid_from: string; entered_at: Date; supplier: string | null; prev_amount: string | null; prev_paid_from: string | null }>(sql`
+  const amounts = await read<{ id: string; amount: string; paid_from: string; entered_at: Date; supplier: string | null; prev_amount: string | null; prev_paid_from: string | null }>(sql`
     select l.id, l.amount, l.paid_from, l.entered_at, r.supplier_name as supplier, prev.amount as prev_amount, prev.paid_from as prev_paid_from
     from goods_receipt_amount_log l
     join goods_receipts r on r.id = l.goods_receipt_id
@@ -417,7 +462,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
   }
 
   // 5. Buku kas laci.
-  const cms = await tx.execute<{ id: string; kind: CashMovementKind; amount: string; counterpart: string | null; at: Date; note: string | null }>(sql`
+  const cms = await read<{ id: string; kind: CashMovementKind; amount: string; counterpart: string | null; at: Date; note: string | null }>(sql`
     select m.id, m.kind, m.amount, m.counterpart, m.at, m.note from cash_movements m
     where m.outlet_id = ${outletId} and ${notPosted('cash_movement', 'm.id', sql`m.kind`)}
     order by m.at, m.id`);
@@ -433,7 +478,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
   }
 
   // 6. Kas kecil operasional dipertanggungjawabkan → beban operasional per kategori.
-  const petty = await tx.execute<{ id: string; amount_spent: string; category: string | null; settled_at: Date; reason: string }>(sql`
+  const petty = await read<{ id: string; amount_spent: string; category: string | null; settled_at: Date; reason: string }>(sql`
     select p.id, p.amount_spent, p.category, p.settled_at, p.reason from petty_cash p
     where p.outlet_id = ${outletId} and p.status = 'SETTLED' and p.purpose = 'OPERASIONAL' and ${notPosted('petty_cash', 'p.id', 'EXPENSE')}`);
   for (const p of petty) {
@@ -448,7 +493,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
   }
 
   // 7. Reimbursement disetujui / dibayar.
-  const reims = await tx.execute<{ id: string; status: string; amount_approved: string; category: string | null; goods_receipt_id: string | null; decided_at: Date; paid_at: Date | null; paid_method: ReimbursementPayMethod | null; purpose: string; approved: boolean }>(sql`
+  const reims = await read<{ id: string; status: string; amount_approved: string; category: string | null; goods_receipt_id: string | null; decided_at: Date; paid_at: Date | null; paid_method: ReimbursementPayMethod | null; purpose: string; approved: boolean }>(sql`
     select r.id, r.status, r.amount_approved, r.category, r.goods_receipt_id, r.decided_at, r.paid_at, r.paid_method, r.purpose,
       exists (select 1 from journal_entries j where j.source_type = 'reimbursement' and j.source_id = r.id and j.kind = 'APPROVED') as approved
     from reimbursements r
@@ -478,7 +523,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
   }
 
   // 8. Periode kas: saldo awal buku kas, selisih closing, perubahan setelah closing, review Owner.
-  const periods = await tx.execute<{ id: string; seq: number; status: string; opened_at: Date; closed_at: Date | null; opening_adjustment: string | null; difference: string | null; cash_sales_snapshot: string | null; opening_done: boolean; closing_done: boolean; sales_now: string; late_posted: string; late_n: string }>(sql`
+  const periods = await read<{ id: string; seq: number; status: string; opened_at: Date; closed_at: Date | null; opening_adjustment: string | null; difference: string | null; cash_sales_snapshot: string | null; opening_done: boolean; closing_done: boolean; sales_now: string; late_posted: string; late_n: string }>(sql`
     select cp.id, cp.seq, cp.status, cp.opened_at, cp.closed_at, cp.opening_adjustment, cp.difference, cp.cash_sales_snapshot,
       exists (select 1 from journal_entries j where j.source_type = 'cash_period' and j.source_id = cp.id and j.kind = 'OPENING') as opening_done,
       exists (select 1 from journal_entries j where j.source_type = 'cash_period' and j.source_id = cp.id and j.kind = 'CLOSING') as closing_done,
@@ -512,7 +557,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
   }
   // 9. DP booking non-tunai (transfer/QRIS) setelah diverifikasi → uang muka pelanggan (liabilitas), bukan penjualan.
   //    DP tunai dibukukan lewat buku kas laci (BOOKING_DP / BOOKING_DP_VOID) di langkah 5.
-  const deps = await tx.execute<{ id: string; no: string; method: DepositMethod; amount: string; verified_at: Date; code: string }>(sql`
+  const deps = await read<{ id: string; no: string; method: DepositMethod; amount: string; verified_at: Date; code: string }>(sql`
     select d.id, d.no, d.method, d.amount, d.verified_at, b.code from booking_deposits d join bookings b on b.id = d.booking_id
     where d.outlet_id = ${outletId} and d.status = 'VERIFIED' and d.method <> 'CASH' and ${notPosted('booking_deposit', 'd.id', 'RECEIVED')}
     order by d.verified_at`);
@@ -529,7 +574,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
 
   // 10. Keputusan Owner atas sisa DP: hangus → pendapatan pembatalan booking; dikembalikan lewat transfer.
   //     Pengembalian tunai dari laci dibukukan lewat buku kas laci (BOOKING_REFUND).
-  const settles = await tx.execute<{ id: string; kind: 'REFUND' | 'FORFEIT'; method: string | null; amount: string; decided_at: Date; code: string }>(sql`
+  const settles = await read<{ id: string; kind: 'REFUND' | 'FORFEIT'; method: string | null; amount: string; decided_at: Date; code: string }>(sql`
     select st.id, st.kind, st.method, st.amount, st.decided_at, b.code from booking_deposit_settlements st join bookings b on b.id = st.booking_id
     where st.outlet_id = ${outletId} and (st.kind = 'FORFEIT' or st.method = 'TRANSFER') and ${notPosted('booking_settlement', 'st.id', sql`st.kind`)}
     order by st.decided_at`);
@@ -546,7 +591,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
 
   // 11. Kasbon lewat transfer dan pembatalannya (§10.5). Kasbon tunai dari laci dibukukan lewat buku kas (langkah 5).
   //     Memo tanpa nama karyawan: rincian kasbon privat (§2.5).
-  const advs = await tx.execute<{ id: string; no: string; amount: string; status: string; given_at: Date; voided_at: Date | null; given: boolean }>(sql`
+  const advs = await read<{ id: string; no: string; amount: string; status: string; given_at: Date; voided_at: Date | null; given: boolean }>(sql`
     select a.id, a.no, a.amount, a.status, a.given_at, a.voided_at,
       exists (select 1 from journal_entries j where j.source_type = 'cash_advance' and j.source_id = a.id and j.kind = 'GIVEN') as given
     from cash_advances a
@@ -564,7 +609,7 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
 
   // 12. Slip gaji disetujui → beban gaji, potongan kasbon, utang gaji. Dibayar lewat transfer → utang gaji lunas.
   //     Dibayar tunai dari laci dibukukan lewat buku kas (PAYROLL_PAY, langkah 5).
-  const slips = await tx.execute<{ id: string; period: string; status: string; earnings: string; salary_deductions: string; kasbon_amount: string; net_pay: string; approved_at: Date; paid_at: Date | null; paid_method: string | null; approved: boolean }>(sql`
+  const slips = await read<{ id: string; period: string; status: string; earnings: string; salary_deductions: string; kasbon_amount: string; net_pay: string; approved_at: Date; paid_at: Date | null; paid_method: string | null; approved: boolean }>(sql`
     select p.id, p.period, p.status, p.earnings, p.salary_deductions, p.kasbon_amount, p.net_pay, p.approved_at, p.paid_at, p.paid_method,
       exists (select 1 from journal_entries j where j.source_type = 'payslip' and j.source_id = p.id and j.kind = 'APPROVED') as approved
     from payslips p
@@ -588,12 +633,18 @@ export async function postJournals(tx: Tx, outletId: string): Promise<PostResult
     }
   }
 
-  const reviews = await tx.execute<{ id: string; amount: string; reviewed_at: Date; seq: number }>(sql`
+  const reviews = await read<{ id: string; amount: string; reviewed_at: Date; seq: number }>(sql`
     select r.id, r.amount, r.reviewed_at, cp.seq from cash_closing_reviews r join cash_periods cp on cp.id = r.period_id
     where cp.outlet_id = ${outletId} and ${notPosted('cash_review', 'r.id', 'REVIEW')}`);
   for (const r of reviews) {
     await post(() => ({ sourceType: 'cash_review', sourceId: r.id, kind: 'REVIEW', occurredAt: toDate(r.reviewed_at), memo: `Review selisih closing kas #${r.seq}`, lines: journalForClosingReview(num(r.amount)) }));
   }
+  await flush();
+  // Setelah membukukan banyak sekaligus (mis. pertama kali, atau setelah lama tidak dibuka), perbarui statistik
+  // tabel jurnal supaya pembukuan & laporan berikutnya tetap cepat. Uji data setahun: tanpa ini pengecekan
+  // berikutnya 36 detik sampai database memperbarui statistiknya sendiri; dengan ini < 0,5 detik.
+  // Bila pengguna database bukan pemilik tabel, PostgreSQL hanya memberi peringatan (tidak gagal).
+  if (result.posted >= ANALYZE_AFTER_POSTED) await tx.execute(sql`analyze journal_entries, journal_lines`);
   return result;
 }
 

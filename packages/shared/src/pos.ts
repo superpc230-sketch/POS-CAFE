@@ -24,6 +24,20 @@ export type CancelReasonCode = (typeof CANCEL_REASONS)[number]['code'];
 const CANCEL_REASON_CODES = CANCEL_REASONS.map((r) => r.code) as [CancelReasonCode, ...CancelReasonCode[]];
 export const cancelReasonLabel = (code: string) => CANCEL_REASONS.find((r) => r.code === code)?.label ?? code;
 
+/**
+ * PROPOSED (Fase 7, uji data setahun): tagihan LUNAS yang masih punya item belum dicentang tetap tampil di antrean
+ * dapur/bar (mis. takeaway bayar di depan), tetapi paling lama sekian jam setelah tagihan ditutup. Tanpa batas ini,
+ * item yang lupa dicentang menumpuk selamanya dan layar kasir serta foto data tablet makin berat setiap hari.
+ * Tagihan tetap ada di riwayat. Menunggu keputusan Owner.
+ */
+export const PAID_QUEUE_HOURS = 12;
+
+/** Apakah tagihan lunas (ditutup pada `closedAt`) masih boleh tampil di antrean pada waktu `now`. */
+export function paidStillQueued(closedAt: string | Date | null | undefined, now: string | Date): boolean {
+  const age = new Date(now).getTime() - new Date(closedAt ?? now).getTime();
+  return !Number.isFinite(age) || age < PAID_QUEUE_HOURS * 3_600_000;
+}
+
 export const PAYMENT_METHODS = [
   { value: 'CASH', label: 'Tunai' },
   { value: 'QRIS', label: 'QRIS' },

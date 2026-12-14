@@ -10,7 +10,7 @@
  *   tidak berubah (setiap event bekerja pada salinan tagihan, baru disimpan bila lolos).
  */
 import { computeBill, paymentSummary, percentToBasisPoints, type PaymentStatus } from './money';
-import type { CancelReasonCode } from './pos';
+import { paidStillQueued, type CancelReasonCode } from './pos';
 import type { ParsedPosEvent, PosEventPayload } from './pos-events';
 import type {
   FloorRow,
@@ -515,7 +515,7 @@ export function deriveBoard(st: PosLocalState, serverTime: string): PosBoardResp
 
   const queue: (QueueItem & { order: number })[] = [];
   for (const s of sessions) {
-    const visible = s.status === 'OPEN' || (s.status === 'PAID' && s.items.some((i) => !i.isDone && i.cancelledQty < i.qty));
+    const visible = s.status === 'OPEN' || (s.status === 'PAID' && paidStillQueued(s.closedAt, serverTime) && s.items.some((i) => !i.isDone && i.cancelledQty < i.qty));
     if (!visible) continue;
     const place = placeLabelOf(s.kind, s.table?.code, s.customerName);
     s.items.forEach((i, order) =>

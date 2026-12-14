@@ -4,6 +4,8 @@ import {
   canonicalEventString,
   canonicalJson,
   deriveBoard,
+  PAID_QUEUE_HOURS,
+  paidStillQueued,
   parsePosEvent,
   PosRuleError,
   type PosEventType,
@@ -121,8 +123,12 @@ describe('state POS lokal (tablet offline)', () => {
     expect(() => apply(st, 'order.send', { sessionId, batchId: uid(), items: [{ itemId: uid(), menuItemId: NASI, name: 'Nasi Goreng', unitPrice: 28000, station: 'FOOD', qty: 1, note: null }] })).toThrow(
       expect.objectContaining({ code: 'SESSION_CLOSED' }),
     );
-    // Lunas tetapi antrean belum selesai → tetap tampil di antrean
+    // Lunas tetapi antrean belum selesai → tetap tampil di antrean, paling lama PAID_QUEUE_HOURS jam (PROPOSED Fase 7)
     expect(deriveBoard(st, '').queue).toHaveLength(2);
+    const closed = new Date(d.closedAt!).getTime();
+    expect(deriveBoard(st, new Date(closed + (PAID_QUEUE_HOURS - 1) * 3_600_000).toISOString()).queue).toHaveLength(2);
+    expect(deriveBoard(st, new Date(closed + PAID_QUEUE_HOURS * 3_600_000).toISOString()).queue).toHaveLength(0);
+    expect(paidStillQueued(null, new Date())).toBe(true);
   });
 
   it('QRIS menunggu verifikasi tidak membuat lunas', () => {

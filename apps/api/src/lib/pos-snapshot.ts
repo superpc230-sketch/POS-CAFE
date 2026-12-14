@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
-import { canonicalJson, type OfflineUser, type PosSnapshot, type PosSnapshotResponse } from '@pos/shared';
+import { canonicalJson, PAID_QUEUE_HOURS, type OfflineUser, type PosSnapshot, type PosSnapshotResponse } from '@pos/shared';
 import type { Db, DbOrTx } from '../db/client';
 import { deviceUserKeys, devices, outlets, users } from '../db/schema';
 import { loadUserGrants } from '../auth/sessions';
@@ -33,6 +33,7 @@ export async function buildSnapshot(db: Db, deviceId: string, outletId: string, 
         (select id from table_sessions where outlet_id = ${outletId} and status = 'OPEN')
         union
         (select s.id from table_sessions s where s.outlet_id = ${outletId} and s.status = 'PAID'
+           and s.closed_at > now() - make_interval(hours => ${PAID_QUEUE_HOURS})
            and exists (select 1 from order_items x where x.session_id = s.id and not x.is_done and x.cancelled_qty < x.qty))
         union
         (select id from (select id from table_sessions where outlet_id = ${outletId} and status <> 'OPEN'

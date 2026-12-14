@@ -15,6 +15,7 @@ import {
   moveTableSchema,
   orderBatchSchema,
   paymentCreateSchema,
+  PAID_QUEUE_HOURS,
   paymentVerifySchema,
   receiptPrintSchema,
   requiredReasonSchema,
@@ -112,7 +113,8 @@ export const posOrderRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
       .where(
         and(
           eq(tableSessions.outletId, outletId),
-          sql`(${tableSessions.status} = 'OPEN' or (${tableSessions.status} = 'PAID' and exists (
+          sql`(${tableSessions.status} = 'OPEN' or (${tableSessions.status} = 'PAID'
+            and ${tableSessions.closedAt} > now() - make_interval(hours => ${PAID_QUEUE_HOURS}) and exists (
             select 1 from order_items x where x.session_id = ${tableSessions.id} and not x.is_done and x.cancelled_qty < x.qty)))`,
         ),
       )

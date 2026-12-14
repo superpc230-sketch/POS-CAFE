@@ -29,6 +29,7 @@ log "Memulihkan ke database sementara $CHECK_DB (ukuran backup $SIZE)…"
 PGOPTIONS='-c client_min_messages=warning' dropdb --if-exists "$CHECK_DB"
 createdb "$CHECK_DB"
 pg_restore --no-owner --no-privileges --exit-on-error -d "$CHECK_DB" "$TMP"
+psql -q -d "$CHECK_DB" -c "ANALYZE"
 RESTORED=$(date +%s)
 
 # 1) Isi dasar: setup Owner dan catatan migrasi harus ada.
