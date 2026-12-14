@@ -1,52 +1,81 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router';
 import { can, canAny, canResolveSync, useAuth, useMe } from './lib/auth';
 import { Layout } from './components/Layout';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { Alert, Button, EmptyState, Spinner } from './components/ui';
-import { AccessPage } from './pages/AccessPage';
-import { AccountPage } from './pages/AccountPage';
-import { AuditPage } from './pages/AuditPage';
-import { DataCheckPage } from './pages/DataCheckPage';
 import { AuthLayout } from './pages/AuthLayout';
-import { DevicesPage } from './pages/DevicesPage';
-import { EmployeeDetailPage } from './pages/EmployeeDetailPage';
-import { EmployeesPage } from './pages/EmployeesPage';
 import { ForceChangePasswordPage } from './pages/ForceChangePasswordPage';
-import { HistoryPage } from './pages/HistoryPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
-import { MenuSettingsPage } from './pages/MenuSettingsPage';
 import { PosPage } from './pages/pos/PosPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { SessionsPage } from './pages/SessionsPage';
-import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
-import { SyncPage } from './pages/SyncPage';
-import { TableSettingsPage } from './pages/TableSettingsPage';
-import { CashPage } from './pages/finance/CashPage';
-import { ClosingsPage } from './pages/finance/ClosingsPage';
 import { finPerms, type FinPerms } from './pages/finance/common';
-import { FinanceReportPage } from './pages/finance/FinanceReportPage';
-import { ReimbursementsPage } from './pages/finance/ReimbursementsPage';
 import { invPerms, type InvPerms } from './pages/stock/common';
-import { OpnameDetailPage, OpnamePage } from './pages/stock/OpnamePage';
-import { PurchasingPage } from './pages/stock/PurchasingPage';
-import { ReceiptsPage } from './pages/stock/ReceiptsPage';
-import { RecipeEditorPage, RecipesPage } from './pages/stock/RecipesPage';
-import { StockItemPage } from './pages/stock/StockItemPage';
-import { StockPage } from './pages/stock/StockPage';
-import { WastePage } from './pages/stock/WastePage';
-import { AssetsPage } from './pages/booking/AssetsPage';
-import { BookingPage } from './pages/booking/BookingPage';
 import { bkPerms, type BkPerms } from './pages/booking/common';
-import { KaraokePage } from './pages/booking/KaraokePage';
-import { AttendancePage } from './pages/hr/AttendancePage';
 import { hrPerms, useSharedDevice, type HrPerms } from './pages/hr/common';
-import { KasbonPage } from './pages/hr/KasbonPage';
-import { PayItemsPage } from './pages/hr/PayItemsPage';
-import { PayrollRunPage, PayrollRunsPage, PayslipPage } from './pages/hr/PayrollPage';
-import { SchedulePage } from './pages/hr/SchedulePage';
+
+/**
+ * Halaman selain Kasir dimuat saat dibuka (bundel awal lebih kecil → tablet lebih cepat terbuka).
+ * Semua bagian tetap disimpan service worker, jadi tetap bisa dibuka offline.
+ * Bila bagian halaman gagal dimuat (mis. versi baru baru saja dipasang), halaman dimuat ulang sekali.
+ */
+function lazyPage<M, K extends keyof M>(load: () => Promise<M>, name: K) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- tipe props diambil dari komponen aslinya (M[K])
+  return lazy<M[K] & ComponentType<any>>(async () => {
+    try {
+      const m = await load();
+      sessionStorage.removeItem('pos-chunk-reload');
+      return { default: m[name] as M[K] & ComponentType<any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+    } catch (e) {
+      if (!sessionStorage.getItem('pos-chunk-reload')) {
+        sessionStorage.setItem('pos-chunk-reload', '1');
+        window.location.reload();
+      }
+      throw e;
+    }
+  });
+}
+
+const AccessPage = lazyPage(() => import('./pages/AccessPage'), 'AccessPage');
+const AccountPage = lazyPage(() => import('./pages/AccountPage'), 'AccountPage');
+const AuditPage = lazyPage(() => import('./pages/AuditPage'), 'AuditPage');
+const DataCheckPage = lazyPage(() => import('./pages/DataCheckPage'), 'DataCheckPage');
+const DevicesPage = lazyPage(() => import('./pages/DevicesPage'), 'DevicesPage');
+const EmployeeDetailPage = lazyPage(() => import('./pages/EmployeeDetailPage'), 'EmployeeDetailPage');
+const EmployeesPage = lazyPage(() => import('./pages/EmployeesPage'), 'EmployeesPage');
+const HistoryPage = lazyPage(() => import('./pages/HistoryPage'), 'HistoryPage');
+const MenuSettingsPage = lazyPage(() => import('./pages/MenuSettingsPage'), 'MenuSettingsPage');
+const ReportsPage = lazyPage(() => import('./pages/ReportsPage'), 'ReportsPage');
+const SessionsPage = lazyPage(() => import('./pages/SessionsPage'), 'SessionsPage');
+const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage');
+const GuidePage = lazyPage(() => import('./pages/GuidePage'), 'GuidePage');
+const TabletCheckPage = lazyPage(() => import('./pages/TabletCheckPage'), 'TabletCheckPage');
+const SyncPage = lazyPage(() => import('./pages/SyncPage'), 'SyncPage');
+const TableSettingsPage = lazyPage(() => import('./pages/TableSettingsPage'), 'TableSettingsPage');
+const CashPage = lazyPage(() => import('./pages/finance/CashPage'), 'CashPage');
+const ClosingsPage = lazyPage(() => import('./pages/finance/ClosingsPage'), 'ClosingsPage');
+const FinanceReportPage = lazyPage(() => import('./pages/finance/FinanceReportPage'), 'FinanceReportPage');
+const ReimbursementsPage = lazyPage(() => import('./pages/finance/ReimbursementsPage'), 'ReimbursementsPage');
+const OpnameDetailPage = lazyPage(() => import('./pages/stock/OpnamePage'), 'OpnameDetailPage');
+const OpnamePage = lazyPage(() => import('./pages/stock/OpnamePage'), 'OpnamePage');
+const PurchasingPage = lazyPage(() => import('./pages/stock/PurchasingPage'), 'PurchasingPage');
+const ReceiptsPage = lazyPage(() => import('./pages/stock/ReceiptsPage'), 'ReceiptsPage');
+const RecipeEditorPage = lazyPage(() => import('./pages/stock/RecipesPage'), 'RecipeEditorPage');
+const RecipesPage = lazyPage(() => import('./pages/stock/RecipesPage'), 'RecipesPage');
+const StockItemPage = lazyPage(() => import('./pages/stock/StockItemPage'), 'StockItemPage');
+const StockPage = lazyPage(() => import('./pages/stock/StockPage'), 'StockPage');
+const WastePage = lazyPage(() => import('./pages/stock/WastePage'), 'WastePage');
+const AssetsPage = lazyPage(() => import('./pages/booking/AssetsPage'), 'AssetsPage');
+const BookingPage = lazyPage(() => import('./pages/booking/BookingPage'), 'BookingPage');
+const KaraokePage = lazyPage(() => import('./pages/booking/KaraokePage'), 'KaraokePage');
+const AttendancePage = lazyPage(() => import('./pages/hr/AttendancePage'), 'AttendancePage');
+const KasbonPage = lazyPage(() => import('./pages/hr/KasbonPage'), 'KasbonPage');
+const PayItemsPage = lazyPage(() => import('./pages/hr/PayItemsPage'), 'PayItemsPage');
+const PayrollRunPage = lazyPage(() => import('./pages/hr/PayrollPage'), 'PayrollRunPage');
+const PayrollRunsPage = lazyPage(() => import('./pages/hr/PayrollPage'), 'PayrollRunsPage');
+const PayslipPage = lazyPage(() => import('./pages/hr/PayrollPage'), 'PayslipPage');
+const SchedulePage = lazyPage(() => import('./pages/hr/SchedulePage'), 'SchedulePage');
 
 function OwnerOnly({ children }: { children: ReactNode }) {
   const me = useMe();
@@ -130,12 +159,16 @@ function AppRoutes() {
     );
   if (state.offline)
     // Internet mati: hanya layar kasir (data dari tablet ini). Halaman lain butuh server.
+    // Bentuk pohon (Layout → Suspense → Routes) harus sama dengan mode online di bawah, supaya layar kasir
+    // tidak dibuat ulang (dan tagihan yang sedang dibuka tidak hilang) saat internet mati/menyala.
     return (
       <Layout>
-        <Routes>
-          <Route path="/kasir" element={<RequirePermission permission={KASIR}><PosPage /></RequirePermission>} />
-          <Route path="*" element={<Navigate to="/kasir" replace />} />
-        </Routes>
+        <Suspense fallback={<Spinner label="Membuka halaman…" />}>
+          <Routes>
+            <Route path="/kasir" element={<RequirePermission permission={KASIR}><PosPage /></RequirePermission>} />
+            <Route path="*" element={<Navigate to="/kasir" replace />} />
+          </Routes>
+        </Suspense>
       </Layout>
     );
   if (state.me.user.mustChangeCredential)
@@ -148,6 +181,7 @@ function AppRoutes() {
 
   return (
     <Layout>
+      <Suspense fallback={<Spinner label="Membuka halaman…" />}>
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/karyawan" element={<OwnerOnly><EmployeesPage /></OwnerOnly>} />
@@ -161,6 +195,8 @@ function AppRoutes() {
         <Route path="/perangkat" element={<OwnerOnly><DevicesPage /></OwnerOnly>} />
         <Route path="/sinkron" element={<SyncResolverOnly><SyncPage /></SyncResolverOnly>} />
         <Route path="/cek-data" element={<OwnerOnly><DataCheckPage /></OwnerOnly>} />
+        <Route path="/cek-tablet" element={<TabletCheckPage />} />
+        <Route path="/panduan" element={<GuidePage />} />
         <Route path="/kasir" element={<RequirePermission permission={KASIR}><PosPage /></RequirePermission>} />
         <Route path="/riwayat" element={<RequirePermission permission="pos.history.view"><HistoryPage /></RequirePermission>} />
         <Route path="/laporan" element={<RequirePermission permission="pos.reports.view"><ReportsPage /></RequirePermission>} />
@@ -194,6 +230,7 @@ function AppRoutes() {
         <Route path="/ganti-password" element={<Navigate to="/" replace />} />
         <Route path="*" element={<EmptyState icon="info" title="Halaman tidak ditemukan"><Link to="/">Kembali ke Beranda</Link></EmptyState>} />
       </Routes>
+      </Suspense>
     </Layout>
   );
 }

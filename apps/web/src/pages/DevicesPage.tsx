@@ -47,12 +47,17 @@ export function DevicesPage() {
       <div className="two-col">
         <Card title="Perangkat ini">
           {quick?.device ? (
-            <Alert tone="success" title={`Terdaftar sebagai "${quick.device.name}"`}>
-              Karyawan bisa membuat PIN di menu Akun Saya saat masuk di perangkat ini.
-              {quick.device.isOfflinePos
-                ? ' Perangkat ini Tablet POS offline: kasir tetap bisa bekerja saat internet mati.'
-                : ' Perangkat ini butuh internet untuk kasir (bukan Tablet POS offline).'}
-            </Alert>
+            <div className="stack">
+              <Alert tone="success" title={`Terdaftar sebagai "${quick.device.name}"`}>
+                Karyawan bisa membuat PIN di menu Akun Saya saat masuk di perangkat ini.
+                {quick.device.isOfflinePos
+                  ? ' Perangkat ini Tablet POS offline: kasir tetap bisa bekerja saat internet mati.'
+                  : ' Perangkat ini butuh internet untuk kasir (bukan Tablet POS offline).'}
+              </Alert>
+              <p className="small">
+                <Link to="/cek-tablet">Cek kesiapan tablet ini</Link> (penyimpanan offline, jam, koneksi, kecepatan).
+              </p>
+            </div>
           ) : (
             <div className="stack">
               <p className="muted small">Lakukan ini dari tablet kasir yang akan dipakai bersama, bukan dari HP pribadi.</p>

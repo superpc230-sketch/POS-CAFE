@@ -51,12 +51,14 @@ export function Layout({ children }: { children: ReactNode }) {
     { to: '/pengaturan/meja', label: 'Meja & Lantai', icon: 'table', show: owner },
     { to: '/perangkat', label: 'Tablet POS', icon: 'device', show: owner },
     { to: '/sinkron', label: 'Sinkron Tablet', icon: 'refresh', show: canResolveSync(me) },
+    { to: '/cek-tablet', label: 'Cek Tablet', icon: 'check', show: owner || sharedDevice },
     { to: '/karyawan', label: 'Karyawan & Akun', icon: 'users', show: owner },
     { to: '/akses', label: 'Hak Akses', icon: 'shield', show: owner },
     { to: '/sesi', label: 'Sesi Login', icon: 'device', show: owner },
     { to: '/aktivitas', label: 'Catatan Aktivitas', icon: 'list', show: can(me, 'audit.view') },
     { to: '/cek-data', label: 'Cek Data', icon: 'check', show: owner },
     { to: '/pengaturan', label: 'Pengaturan', icon: 'settings', show: owner },
+    { to: '/panduan', label: 'Panduan', icon: 'info', show: true },
     { to: '/akun', label: 'Akun Saya', icon: 'user', show: true },
   ];
 
