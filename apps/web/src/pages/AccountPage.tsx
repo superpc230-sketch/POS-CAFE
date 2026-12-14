@@ -6,6 +6,7 @@ import { ChangePasswordForm } from '../components/ChangePasswordForm';
 import { PinCard } from '../components/PinCard';
 import { SessionList } from '../components/SessionList';
 import { Badge, Card, LoadState, PageHeader, useLoad, useToast } from '../components/ui';
+import { MyHrSection } from './hr/MyHrSection';
 
 export function AccountPage() {
   const me = useMe();
@@ -17,6 +18,7 @@ export function AccountPage() {
   return (
     <>
       <PageHeader title="Akun Saya" description={`@${me.user.username}`} />
+      {me.user.employeeId && <MyHrSection />}
       <div className="two-col">
         <div className="stack-lg">
           <Card title="Ganti password">

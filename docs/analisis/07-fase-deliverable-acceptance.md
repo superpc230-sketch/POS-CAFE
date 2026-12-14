@@ -164,13 +164,30 @@ Owner menjawab K2/K6/K9/K13 lalu meminta lanjut Fase 5. Angka dari blueprint (bu
 
 ## Fase 6 — HR dan payroll
 
-Profil, jadwal, absensi dengan validasi lokasi (TBD 14), telat/potongan (TBD 10), lembur (TBD 11), bonus, kasbon, payroll, pembayaran, slip PDF, Akun Saya.
+Owner menjawab TBD 10–14 (G22–G26): rentang telat & potongan, lembur, jadwal kerja, dan tanggal gajian **diisi manual oleh Owner**; Akun Saya **boleh** dari HP pribadi; cara cek lokasi diserahkan ke tim teknis. **Tidak ada nominal yang diisi aplikasi**: selama aturan kosong, Owner mengetik nominal langsung di slip (boleh 0). Detail yang belum ditentukan tercatat sebagai PROPOSED **P71–P87** di [08](08-keputusan-yang-dibutuhkan.md).
 
-**Acceptance test (§16 Payroll):**
-- [ ] Slip hanya terbuka untuk pemilik data dan akun berwenang.
-- [ ] Gaji dibayar penuh (tidak bisa parsial).
-- [ ] Akun karyawan tidak bisa melihat data karyawan lain.
-- [ ] Kasbon hanya berkurang lewat potongan payroll.
+| Deliverable | Keterangan |
+|---|---|
+| Pengaturan karyawan & gaji | Kartu "Karyawan & gaji" di Pengaturan (Owner): cara absen (tablet cafe / HP dengan GPS), titik lokasi cafe ("Pakai lokasi saya sekarang"), radius, akurasi GPS, batas absen pulang, rentang telat → potongan, potongan per hari tidak hadir, tarif lembur per jam, tanggal gajian, pengingat |
+| Gaji pokok | Kartu "Gaji pokok" di halaman karyawan (Owner): nominal per bulan + berlaku mulai, riwayat perubahan tersimpan. Yang diberi wewenang "lihat gaji karyawan lain" bisa melihat (tercatat di jejak audit) |
+| Jadwal kerja | Jadwal mingguan per karyawan (jam masuk–pulang atau libur per hari, berlaku mulai hari ini/nanti) + jadwal khusus satu hari. Tampilan minggu (Senin–Minggu) dengan tombol minggu lalu/depan |
+| Absensi | Akun Saya → "Absen masuk" / "Absen pulang" dari tablet cafe terdaftar atau HP pribadi (GPS dalam radius). Telat dihitung dari jadwal. Lewat batas → "Belum absen pulang", diisi Owner/penanggung jawab dengan alasan. Papan absensi harian: belum absen pulang, hari kerja tanpa keterangan, catat izin/sakit/cuti/alpa (dibayar atau dipotong), absensi manual, keterangan telat, riwayat per karyawan |
+| Lembur & bonus | Dicatat Owner per karyawan. Lembur: tanggal + durasi + nominal (saran dari tarif bila diisi). Bonus: bulan + nominal + alasan. Salah catat dibatalkan dengan alasan |
+| Kasbon | Dicatat Owner (dari kas laci atau transfer), nomor `KB-YYMMDD-NN`, peringatan bila kasbon lama belum lunas atau total ≥ gaji pokok. Saldo per karyawan, riwayat, dan potongan per slip |
+| Payroll | Buat payroll per bulan → slip Draft per karyawan aktif. Slip menghitung gaji pokok, lembur, bonus, telat, tidak hadir, tambahan/potongan lain, potongan kasbon. Komponen tanpa aturan wajib diisi Owner. "Setujui slip" per orang atau "Setujui N slip yang siap" → angka terkunci, jurnal dibuat. Bayar penuh dari kas laci atau transfer + foto bukti |
+| Slip PDF | Unduh setelah disetujui (A4/kertas biasa): rincian pendapatan, potongan, kasbon, gaji bersih, status bayar |
+| Akun Saya | Absen masuk/pulang, jadwal 7 hari, rekap absensi bulan ini, gaji pokok, sisa kasbon, slip (lihat + PDF) — **hanya data sendiri**. Di tablet bersama gaji & kasbon disembunyikan |
+| Keuangan | Slip disetujui: beban gaji (5301), kasbon berkurang (1301), utang gaji (2106). Dibayar: utang gaji lunas dari laci/bank. Kasbon: piutang karyawan (bukan beban). Gaji/kasbon tunai tampil di buku kas laci tanpa nama karyawan; di jurnal digabung per hari bagi yang tidak berwenang payroll |
+| Pengaman data | Data absensi, gaji, kasbon, dan payroll tidak bisa dihapus; riwayat gaji pokok hanya bisa ditambah; izin/lembur/bonus/kasbon hanya bisa dibatalkan dengan alasan; perubahan jadwal tercatat di jejak audit; jam masuk tidak bisa diubah; slip disetujui tidak bisa kembali ke Draft dan angkanya tidak bisa diubah; slip dibayar penuh; potongan kasbon tidak boleh melebihi sisa; bulan yang slipnya sudah disetujui terkunci (dicek database) |
+| Layar web | Menu **Absensi & Jadwal** (tab Absensi, Jadwal kerja) dan **Gaji & Kasbon** (tab Slip gaji, Lembur & bonus, Kasbon), kartu di Pengaturan dan halaman karyawan, bagian absensi & gaji di Akun Saya, tugas karyawan & gaji di Beranda (tanpa nominal) |
+
+**Acceptance test Fase 6 (§16 Payroll):** semua lulus tes otomatis (status: dibangun, menunggu pemeriksaan Owner).
+- [x] Slip hanya terbuka untuk pemilik data dan akun berwenang. — `apps/api/test/hr.test.ts` ("slip Draft tidak terlihat oleh karyawan; slip orang lain tidak pernah terlihat", "karyawan melihat slipnya sendiri (setelah disetujui) dan mengunduh PDF; tidak di tablet bersama", "gaji pokok: … payroll.view_all bisa (dicatat)"); browser `apps/web/e2e/fase6.spec.ts` ("karyawan melihat slip & kasbon miliknya di HP…", "tablet bersama: data gaji tidak dibuka, bahkan untuk Owner…")
+- [x] Gaji dibayar penuh (tidak bisa parsial). — `hr.test.ts` ("dibayar penuh (tidak parsial); jurnal: beban gaji, kasbon, utang gaji", "bayar dari kas laci: buku kas berkurang, catatan tanpa nama"); constraint database `paid_amount = net_pay`; `fase6.spec.ts` (slip Rp2.940.000 dibayar lewat transfer)
+- [x] Akun karyawan tidak bisa melihat data karyawan lain. — `hr.test.ts` ("gaji pokok: Owner mengisi; karyawan lain & kasir tidak bisa melihat…", "karyawan biasa tidak bisa membuka papan absensi", "slip … orang lain tidak pernah terlihat"); `fase6.spec.ts` (halaman /gaji tertutup, API payroll & kasbon menjawab 403)
+- [x] Kasbon hanya berkurang lewat potongan payroll. — `hr.test.ts` ("disetujui: angka dibekukan, kasbon berkurang, bulan itu terkunci": saldo turun hanya saat slip disetujui; kasbon yang sudah dipotong tidak bisa dibatalkan; "Penjaga database absensi": nominal kasbon tidak bisa diubah langsung di database); `packages/shared/test/hr.test.ts` ("kasbon: ada saldo → potongan wajib diisi (boleh 0) dan tidak boleh melebihi saldo"). Pembatalan hanya untuk kasbon salah catat yang belum dipotong
+
+**Tambahan yang ikut diuji:** pengaturan bawaan tanpa nominal; data gaji ditolak di tablet bersama walau yang login Owner; jadwal mingguan tidak berlaku mundur; absen dari HP ditolak bila titik cafe belum dipasang, terlalu jauh, atau GPS tidak akurat; telat dihitung dari jadwal; tidak bisa absen dua kali; absen di tablet cafe tanpa GPS; lupa absen pulang diisi penanggung jawab (bukan diri sendiri); hari kerja tanpa absensi tidak otomatis alpa dan menahan persetujuan; lembur, bonus, kasbon hanya Owner; nominal tidak dikarang (telat tanpa aturan & kasbon wajib diisi); "setujui yang siap" melewati slip yang belum siap; jurnal gaji digabung per hari untuk pembaca tanpa wewenang payroll; beranda Owner tanpa nominal; data HR tidak bisa dihapus/diubah langsung di database; tampilan ponsel tanpa geser ke samping.
 
 ## Fase 7 — Go-live
 

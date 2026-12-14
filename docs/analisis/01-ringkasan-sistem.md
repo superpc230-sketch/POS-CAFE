@@ -114,7 +114,7 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | G23 | Aturan lembur (TBD 11): **diisi manual**. Owner mencatat tanggal, durasi, dan nominal lembur. |
 | G24 | Jadwal kerja dan tanggal gajian (TBD 12): **diisi manual** oleh Owner (jadwal per karyawan, tanggal gajian di Pengaturan). |
 | G25 | Akun Saya dari perangkat pribadi (TBD 13): **boleh** dibuka dari HP pribadi karyawan. |
-| G26 | Validasi lokasi absensi (TBD 14): Owner menyerahkan caranya ke tim teknis. Usulan dipakai: absen di **tablet cafe yang terdaftar**, atau dari **HP pribadi dengan GPS** dalam radius dari titik lokasi cafe yang dipasang Owner (radius dan batas akurasi bisa diubah, lihat P71–P90 di dokumen 08). |
+| G26 | Validasi lokasi absensi (TBD 14): Owner menyerahkan caranya ke tim teknis. Usulan dipakai: absen di **tablet cafe yang terdaftar**, atau dari **HP pribadi dengan GPS** dalam radius dari titik lokasi cafe yang dipasang Owner (radius dan batas akurasi bisa diubah, lihat P71–P87 di dokumen 08). |
 
 ## Yang masih TBD (Blueprint §14)
 
@@ -129,16 +129,16 @@ Aplikasi web (PWA) untuk satu cafe dengan dua lantai. Satu tablet di cafe menjal
 | 7 | ~~Metode valuasi stok~~ | **Selesai (G13):** rata-rata bergerak (moving average). |
 | 8 | ~~Opsi input harga pembelian A/B~~ | **Selesai (G14):** Opsi B — karyawan mengisi barang, jumlah, foto nota; nominal diisi/dicek Owner atau orang yang diberi izin. Data model tetap mendukung keduanya. |
 | 9 | ~~Metode stock opname~~ | **Selesai (G15):** penghitung **boleh melihat** stok sistem (bukan blind count); selisih disetujui Owner. |
-| 10 | ~~Rentang telat dan potongan~~ | **Selesai (G22):** diisi manual oleh Owner. |
-| 11 | ~~Aturan lembur~~ | **Selesai (G23):** dicatat manual oleh Owner. |
-| 12 | ~~Jadwal kerja, tanggal gajian~~ | **Selesai (G24):** diisi manual oleh Owner. |
+| 10 | ~~Rentang telat dan potongan~~ | **Selesai (G22):** diisi manual oleh Owner di Pengaturan → Karyawan & gaji (Fase 6 dibangun; selama kosong Owner mengisi nominal di slip). |
+| 11 | ~~Aturan lembur~~ | **Selesai (G23):** dicatat manual oleh Owner (tarif per jam opsional hanya untuk saran nominal). |
+| 12 | ~~Jadwal kerja, tanggal gajian~~ | **Selesai (G24):** diisi manual oleh Owner (Absensi & Jadwal; tanggal gajian di Pengaturan). |
 | 13 | ~~Akses Akun Saya dari perangkat pribadi~~ | **Selesai (G25):** boleh. |
-| 14 | ~~Validasi lokasi absensi, toleransi GPS~~ | **Selesai (G26):** tablet cafe terdaftar atau GPS dalam radius (usulan teknis, bisa diubah). |
+| 14 | ~~Validasi lokasi absensi, toleransi GPS~~ | **Selesai (G26):** tablet cafe terdaftar atau GPS dalam radius 100 m dengan akurasi ≤ 100 m (usulan teknis P71, bisa diubah). Owner perlu memasang titik lokasi cafe. |
 | 15 | Kebijakan reopen/koreksi transaksi paid | Sementara (G11): tidak bisa diubah sama sekali. |
 | 16 | Printer struk | Sebagian (G5, G21): lebar kertas jadi pengaturan; merek **EPPOS**. Model dan koneksi (Bluetooth/USB) masih perlu dicek, lalu struk diuji di printer asli. |
 | 17 | ~~Cara verifikasi QRIS~~ | **Selesai (G4):** manual oleh kasir. |
 | 18 | ~~Backup~~ | **Selesai (G2).** Tempat penyimpanan: Google Drive atau S3, dipilih saat VPS dibeli (G18). |
-| 19 | Batas approval Supervisor | Fase 3: **Owner saja (G16)** untuk waste, penyesuaian stok, opname, dan pembelian; Owner bisa memberi wewenang per orang tanpa batas nominal. Fase 4–5: wewenang review closing, setujui penggantian, verifikasi DP, dan izin karaoke di bawah minimum order juga **Owner saja** dulu (P50, P70). |
+| 19 | Batas approval Supervisor | Fase 3: **Owner saja (G16)** untuk waste, penyesuaian stok, opname, dan pembelian; Owner bisa memberi wewenang per orang tanpa batas nominal. Fase 4–5: wewenang review closing, setujui penggantian, verifikasi DP, dan izin karaoke di bawah minimum order juga **Owner saja** dulu (P50, P70). Fase 6: verifikasi absensi, catat izin/sakit/cuti/alpa, dan lihat gaji karyawan lain juga **Owner saja** dulu (P86). |
 | 20 | Takeaway/ojol | Takeaway: **selesai (G9)**. Ojol: belum dibahas. |
 
 TBD yang **tidak** ada di §14 tetapi ditemukan saat analisis:

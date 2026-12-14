@@ -109,26 +109,30 @@ Bawaan yang **dibangun di Fase 4** (usulan P50). Semua bisa diubah Owner di menu
 Tambah/pindah uang memakai izin yang sama dengan closing ("Closing kas akhir hari"). Akun tanpa izin "Lihat estimasi kas laci" tetap bisa mencatat uang belanja, tetapi server tidak mengirim nominal kas laci kepadanya. Karyawan hanya melihat pengajuan penggantiannya sendiri; foto bukti hanya untuk pengunggah, pengaju, Owner, dan pemegang wewenang/izin terkait.
 
 ### Karyawan dan payroll
+
+> Status: **dibangun di Fase 6** (PROPOSED P86 di [08](08-keputusan-yang-dibutuhkan.md)). Izin "Kelola jadwal kerja" tersedia untuk semua role tetapi **bawaan tidak dicentang** untuk siapa pun; wewenang 🔑 bawaan hanya Owner.
+
 | Aksi | Owner | Supervisor | Kasir/Ops | Stok/Gudang | Karyawan |
 |---|---|---|---|---|---|
-| Kelola profil & jadwal karyawan | ✅ | ⚙️ (jadwal saja) | — | — | — |
-| Absen masuk/pulang | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Isi waktu pulang yang terlupa, verifikasi absensi | ✅ | 🔑 | — | — | — |
-| Catat izin/sakit/cuti/alpa | ✅ | 🔑 | — | — | — |
+| Kelola profil karyawan, gaji pokok | ✅ | — | — | — | — |
+| Kelola jadwal kerja (`schedule.manage`) | ✅ | ⚙️ | ⚙️ | ⚙️ | ⚙️ |
+| Absen masuk/pulang (`attendance.self`) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Isi jam pulang yang terlupa, absensi manual, keterangan telat (`attendance.verify`) — bukan untuk diri sendiri | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
+| Catat izin/sakit/cuti/alpa (`absence.record`) — bukan untuk diri sendiri | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
 | Catat lembur (F2: hanya Owner) | ✅ | — | — | — | — |
 | Beri bonus, kasbon | ✅ | — | — | — | — |
-| Susun, approve, bayar payroll | ✅ | — | — | — | — |
-| Lihat gaji/slip/kasbon karyawan lain | ✅ | 🔑 | — | — | — |
-| **Akun Saya**: profil, jadwal, absensi, gaji, slip, kasbon | 👤 | 👤 | 👤 | 👤 | 👤 |
+| Susun, setujui, bayar payroll; pengaturan karyawan & gaji | ✅ | — | — | — | — |
+| Lihat gaji/slip/kasbon karyawan lain (`payroll.view_all`, dicatat di audit log) | ✅ | 🔑 | 🔑 | 🔑 | 🔑 |
+| **Akun Saya**: jadwal, absensi, gaji, slip (setelah disetujui), kasbon | 👤 | 👤 | 👤 | 👤 | 👤 |
 
 ## Aturan privasi (B5, §2.5)
 
 1. **Nominal gaji, slip, lembur, bonus, potongan, dan kasbon** hanya untuk: pemilik data (Akun Saya), Owner, dan akun yang diberi wewenang `payroll.view_all` oleh Owner.
-2. **Layar bersama** (Tablet POS, dashboard operasional) tidak pernah menampilkan data di atas, walaupun yang login Owner. Akun Saya di tablet bersama hanya terbuka setelah verifikasi ulang PIN, dan tertutup otomatis setelah 60 detik tanpa sentuhan (angka 60 detik PROPOSED).
+2. **Layar bersama** (Tablet POS, tablet absen, dashboard operasional) tidak pernah menampilkan data di atas, walaupun yang login Owner: server menolak permintaannya dari perangkat terdaftar. Akun Saya di tablet bersama hanya menampilkan absensi dan jadwal; **gaji & kasbon disembunyikan** dan dibuka dari HP/laptop pribadi (dibangun di Fase 6, P84; lebih ketat dari usulan awal "PIN ulang + 60 detik").
 3. **Harga beli, modal rata-rata, nilai stok, dan HPP** tidak dikirim server ke karyawan tanpa izin `inventory.cost.view` (bukan sekadar disembunyikan di layar). Pemegang izin isi nominal nota (G14 Opsi B) melihat nominal nota tetapi tidak melihat modal rata-rata/HPP. Foto nota hanya terbuka untuk pengunggah, Owner, dan yang berizin melihat nominal; foto waste untuk pelapor, Owner, dan pemegang wewenang waste.
 4. **Profit** hanya untuk Owner dan akun yang diberi izin (§11).
 5. **Password tidak pernah dapat dilihat.** Owner hanya bisa me-reset.
-6. Setiap kali data privat orang lain dibuka, aksi itu dicatat di audit log (siapa membuka data siapa).
+6. Setiap kali data privat orang lain dibuka, aksi itu dicatat di audit log (siapa membuka data siapa). Catatan buku kas laci untuk kasbon/gaji tunai tidak menyebut nama karyawan; di jurnal, baris gaji & kasbon digabung per hari bagi yang tidak berwenang payroll.
 
 ## Quick Switch dan tablet bersama (§2.3)
 

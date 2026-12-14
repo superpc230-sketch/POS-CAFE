@@ -863,7 +863,7 @@ erDiagram
     date work_date
     timestamptz check_in_at
     timestamptz check_out_at
-    jsonb check_in_location "GPS, TBD 14"
+    jsonb check_in_location "GPS (G26)"
     int late_minutes
     text status "HADIR | TERLAMBAT | BELUM_ABSEN_PULANG"
     uuid verified_by FK
@@ -879,7 +879,7 @@ erDiagram
   }
   LATE_PENALTY_RULES {
     uuid id PK
-    int from_minutes "TBD 10"
+    int from_minutes "diisi Owner (G22)"
     int to_minutes
     bigint amount
     date effective_from
@@ -889,7 +889,7 @@ erDiagram
     uuid employee_id FK
     date work_date
     int minutes
-    jsonb rule_snapshot "TBD 11"
+    jsonb rule_snapshot "diisi Owner (G23)"
     bigint amount
     uuid recorded_by FK "Owner"
   }
@@ -919,7 +919,7 @@ erDiagram
     text period UK
     text status "DRAFT | APPROVED"
     uuid approved_by FK
-    date payday "TBD 12"
+    date payday "diisi Owner (G24)"
   }
   PAYSLIPS {
     uuid id PK
@@ -942,6 +942,26 @@ erDiagram
 ```
 
 Constraint: `CHECK (status <> 'PAID' OR paid_amount = net_pay)` menjamin gaji dibayar penuh (F3).
+
+### Yang benar-benar dibuat di Fase 6 (migrasi `0013_hr.sql` + `0014_hr_guards.sql`)
+
+Rancangan di atas diwujudkan dengan penyesuaian berikut (usulan P71–P87 di [08](08-keputusan-yang-dibutuhkan.md)). Gaji pokok **tidak** disimpan di `employees`, tetapi di tabel riwayat sendiri supaya tidak ikut terbaca oleh query karyawan biasa. Tidak ada tabel aturan telat terpisah: aturan Owner disimpan di `app_settings` (kunci `hr`) dan di-snapshot ke slip saat disetujui.
+
+| Tabel | Isi | Catatan |
+|---|---|---|
+| `employee_salaries` | Gaji pokok per karyawan: nominal, berlaku mulai, catatan, siapa | Append-only (tidak bisa diubah/dihapus). Slip memakai versi yang berlaku di akhir bulan |
+| `schedule_versions` | Jadwal mingguan: berlaku mulai + 7 hari (`days` jsonb: kerja/libur, jam masuk, jam pulang) | Satu versi per tanggal mulai. Versi baru hanya mulai hari ini atau nanti (dicek API); perubahan tercatat di audit log |
+| `schedule_overrides` | Jadwal khusus satu tanggal: kerja (jam) atau libur, catatan | `UNIQUE (employee_id, date)`. Dihapus = kembali ke jadwal mingguan (tercatat di audit log). Tanggal yang slipnya sudah disetujui ditolak |
+| `attendances` | Absensi harian: jadwal saat absen (snapshot jam & waktu), jam masuk/pulang, cara (TABLET / GPS / OWNER), lokasi + akurasi + jarak, perangkat, siapa; menit telat; keterangan telat | `UNIQUE (employee_id, work_date)`. Trigger: jam masuk tidak bisa diubah, jam pulang hanya diisi sekali, keterangan telat sekali. Absensi manual (OWNER) wajib catatan |
+| `absences` | Izin / sakit / cuti / alpa per tanggal, dibayar atau dipotong, catatan, siapa | Satu yang aktif per karyawan per tanggal. Hanya bisa dibatalkan (alasan wajib) |
+| `overtime_entries` | Lembur: tanggal, menit, nominal (saran dari tarif bila diisi, tetap diketik/dikonfirmasi Owner), catatan, dicatat Owner | Nominal > 0. Hanya bisa dibatalkan |
+| `bonuses` | Bonus per bulan: nominal, alasan | Hanya bisa dibatalkan |
+| `cash_advances` | Kasbon: nomor `KB-YYMMDD-NN`, nominal, dari kas laci / transfer, catatan, siapa | Hanya bisa dibatalkan. Kasbon dari laci juga tercatat di `cash_movements` (CASH_ADVANCE / CASH_ADVANCE_VOID) |
+| `payroll_runs` | Payroll per bulan (`period` = `YYYY-MM`) | `UNIQUE (outlet_id, period)`. Append-only |
+| `payslips` | Slip per karyawan: isian Owner (gaji pokok/telat/tidak hadir pengganti, potongan kasbon, tambahan/potongan lain, catatan, tidak dibayar bulan ini), angka beku saat disetujui (`summary`, pendapatan, potongan, kasbon, gaji bersih), pembayaran (cara, tanggal, bukti) | DRAFT → APPROVED → PAID, tidak bisa mundur. Angka beku tidak bisa diubah. `paid_amount = net_pay` (dibayar penuh). Sisa kasbon tidak boleh minus (trigger) |
+| `payslip_lines` | Rincian slip: BASE, OVERTIME, BONUS, ADDITION, LATE_DEDUCTION, ABSENCE_DEDUCTION, OTHER_DEDUCTION, KASBON_DEDUCTION | Dibuat saat disetujui. Append-only |
+
+Pengaman di database (trigger): semua tabel di atas kecuali jadwal **tidak bisa DELETE/TRUNCATE**; setelah slip seorang karyawan disetujui, izin, lembur, dan bonus bulan itu untuknya tidak bisa ditambah atau diubah (`hr_period_open_guard`). Sisa kasbon = kasbon aktif − potongan di slip yang disetujui/dibayar (tidak ada tabel cicilan terpisah).
 
 ## 8. Pendukung
 

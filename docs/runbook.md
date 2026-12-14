@@ -15,7 +15,7 @@ Panduan ini ditulis untuk Owner. Beberapa langkah memakai perintah di terminal s
 3. [Memasang di VPS pertama kali](#3-memasang-di-vps-pertama-kali)
 4. [Domain dan HTTPS](#4-domain-dan-https)
 5. [Membuat Owner pertama](#5-membuat-owner-pertama)
-6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android) (termasuk 6.6 Stok & pembelian, 6.7 Kas & keuangan, 6.8 Booking, karaoke & aset)
+6. [Memasang aplikasi di tablet Android](#6-memasang-aplikasi-di-tablet-android) (termasuk 6.6 Stok & pembelian, 6.7 Kas & keuangan, 6.8 Booking, karaoke & aset, 6.9 Karyawan, absensi & gaji)
 7. [Backup harian](#7-backup-harian) (termasuk 7.1 Memilih tempat penyimpanan backup)
 8. [Uji restore (aman, tidak menyentuh data asli)](#8-uji-restore-aman-tidak-menyentuh-data-asli)
 9. [Pemulihan penuh saat darurat](#9-pemulihan-penuh-saat-darurat)
@@ -431,6 +431,53 @@ Semua ada di menu **Booking & Karaoke** (tab **Jadwal booking**, **Perlu tindaka
 
 ---
 
+### 6.9 Karyawan, absensi & gaji (Fase 6): pemakaian harian
+
+Menu: **Absensi & Jadwal** (tab **Absensi**, **Jadwal kerja**) dan **Gaji & Kasbon** (tab **Slip gaji**, **Lembur & bonus**, **Kasbon**). Karyawan memakai **Akun Saya**.
+
+**Sekali saja (Owner), sebelum dipakai:**
+
+1. **Pengaturan → Karyawan & gaji**:
+   - Berdiri di dalam cafe, tekan **Pakai lokasi saya sekarang** (izinkan lokasi di browser), lalu simpan. Tanpa titik ini karyawan tidak bisa absen dari HP.
+   - Cek radius (usulan 100 m) dan batas akurasi GPS (usulan 100 m). Bila sinyal GPS di dalam cafe lemah, absen lewat tablet cafe.
+   - Isi **rentang telat → potongan**, **potongan per hari tidak hadir**, **tarif lembur per jam**, dan **tanggal gajian**. Semua boleh dikosongkan; bila kosong, Owner mengetik nominalnya di slip setiap bulan.
+2. **Karyawan → (nama) → Gaji pokok → Isi gaji pokok**: nominal per bulan dan berlaku mulai. Perubahan berikutnya lewat **Ubah gaji** (riwayat tetap tersimpan).
+3. **Absensi & Jadwal → Jadwal kerja**: tekan nama karyawan → centang **Kerja** dan isi jam masuk/pulang per hari (hari tanpa centang = libur) → **Simpan jadwal**. Jadwal berlaku mulai hari ini. Satu hari berbeda (tukar shift, libur khusus) → tekan kotak hari itu.
+4. **Hak Akses**: bila Supervisor perlu mengatur jadwal, centang "Kelola jadwal kerja" untuk role-nya. Wewenang mengisi jam pulang yang terlupa, mencatat izin/sakit, atau melihat gaji orang lain diberikan per orang. Bawaan: Owner saja.
+
+**Setiap hari (karyawan):**
+
+1. Buka **Akun Saya** dari HP pribadi (di dalam cafe) atau dari tablet cafe → **Absen masuk**. Telat tercatat otomatis dari jadwal.
+2. Pulang → **Absen pulang**. Batasnya 4 jam setelah jadwal pulang; lewat dari itu minta Owner/penanggung jawab mengisi.
+3. Karyawan bisa melihat jadwal 7 hari, rekap absensi bulan ini, slip gaji, dan sisa kasbon miliknya sendiri. Di tablet bersama, gaji dan kasbon **tidak** ditampilkan.
+
+**Setiap hari (Owner/penanggung jawab), Absensi & Jadwal → Absensi:**
+
+- **Belum absen pulang** → **Isi jam pulang** + alasan.
+- **Hari kerja tanpa keterangan** (terjadwal kerja tapi tidak absen) → **Catat keterangan** (izin/sakit/cuti/alpa) dan pilih **Tetap dibayar** atau **Dipotong**. Izin/cuti yang sudah diketahui sebelumnya bisa dicatat lebih dulu lewat **Catat izin/sakit/cuti**. Tidak ada alpa otomatis; hari tanpa keterangan menahan persetujuan slip.
+- Lupa absen masuk tetapi benar bekerja → **Catat absensi manual** + alasan.
+- Telat dengan alasan yang diterima → **Keterangan telat** + alasan (hari itu tidak dipotong).
+- Tidak ada yang bisa membereskan absensinya **sendiri** (kecuali Owner).
+
+**Kapan saja (Owner), Gaji & Kasbon:**
+
+- **Lembur & bonus**: **Catat lembur** (tanggal, durasi, nominal; bila tarif diisi, ada tombol **Pakai saran**) dan **Catat bonus** (bulan, nominal, alasan). Salah catat → **Batalkan** + alasan.
+- **Kasbon**: **Beri kasbon** → karyawan, nominal, dari **transfer** (disarankan) atau kas laci. Aplikasi memberi peringatan bila kasbon lama belum lunas atau total kasbon ≥ gaji pokok, tetapi tidak melarang. Salah catat bisa dibatalkan selama belum dipotong di slip (kasbon tunai: sebelum closing kas laci).
+
+**Akhir bulan (Owner), Gaji & Kasbon → Slip gaji:**
+
+1. Sebaiknya setelah tanggal terakhir bulan: bereskan dulu "Belum absen pulang" dan "Hari kerja tanpa keterangan".
+2. **Buat payroll (bulan)** (bulan lain: isi **Bulan lain** → **Buka / buat**) → slip Draft untuk setiap karyawan aktif.
+3. Buka setiap slip yang bertanda **N hal perlu diisi** (di slip tampil kotak merah "Belum bisa disetujui"): isi yang diminta (gaji pokok bila belum ada, potongan telat/tidak hadir bila aturannya kosong, **potongan kasbon** bila masih ada kasbon — boleh 0). Tambahan/potongan lain bisa ditambah dengan keterangan. **Simpan perubahan**.
+4. **Setujui slip** (satu per satu) atau **Setujui N slip yang siap**. Setelah disetujui angkanya **terkunci**, kasbon berkurang, dan karyawan bisa melihat & mengunduh slip PDF. Ada yang salah? Koreksi lewat tambahan/potongan di slip bulan berikutnya.
+5. Pada hari gajian → buka slip → **Bayar gaji**: kas laci atau transfer, tanggal, foto bukti (opsional). Selalu **penuh**, tidak bisa sebagian. Beranda mengingatkan beberapa hari sebelum tanggal gajian dan menghitung slip yang belum dibayar.
+
+**Yang perlu diketahui:**
+
+- Absensi, gaji, kasbon, dan slip **tidak bisa dihapus**. Salah catat dibatalkan dengan alasan dan tetap ada di Catatan Aktivitas.
+- Gaji/kasbon yang dibayar **tunai** ikut mengurangi uang seharusnya di laci dan nominalnya terlihat oleh yang berizin melihat kas (tanpa nama karyawan). Agar lebih privat, bayar lewat **transfer**.
+- Bila ada yang tidak berwenang melihat jurnal, baris gaji & kasbon di jurnal digabung per hari tanpa rincian.
+
 ## 7. Backup harian
 
 Yang terjadi otomatis setiap hari pukul `BACKUP_TIME` (bawaan 03:00, zona waktu `TZ`):
@@ -610,6 +657,8 @@ Yang dilakukan skrip ini:
 
 **Catatan update ke Fase 5 (migrasi `0011_booking` + `0012_booking_guards`):** migrasi ini memakai extension PostgreSQL `btree_gist` untuk mencegah booking bentrok. Dengan `compose.yaml` bawaan (image `postgres:16-alpine`, akun `pos`), extension dibuat otomatis. Bila memakai database lain dan migrasi gagal dengan pesan `permission denied to create extension "btree_gist"`, minta admin database menjalankan sekali `CREATE EXTENSION IF NOT EXISTS btree_gist;` di database `pos`, lalu jalankan ulang deploy. Backup "sebelum-update" sudah dibuat, jadi data aman.
 
+**Catatan update ke Fase 6 (migrasi `0013_hr` + `0014_hr_guards`):** menambah tabel karyawan, absensi, kasbon, dan payroll serta pengaman database. Data lama tidak diubah; migrasi berjalan otomatis saat deploy (backup "sebelum-update" dibuat lebih dulu). Setelah update, Owner mengisi **Pengaturan → Karyawan & gaji**, gaji pokok, dan jadwal (bagian 6.9) sebelum karyawan mulai absen.
+
 Pilih waktu sepi (misalnya setelah tutup). Pastikan juga Tablet POS offline sudah tersinkron sebelum update: di menu **Tablet POS** tidak ada "aksi belum terkirim" dan di **Sinkron Tablet** tidak ada yang perlu dicek.
 
 ---
@@ -692,6 +741,8 @@ Karyawan yang lupa password cukup meminta Owner menekan **Reset password** di ha
 | Harian | Kas | Closing sudah dilakukan; **Beranda** Owner: selisih closing & penggantian uang sudah diputuskan; tidak ada uang belanja yang lama belum diselesaikan |
 | Bulanan | Laporan keuangan | **Kas & Keuangan → Laporan keuangan** tanpa peringatan merah; unduh jurnal (CSV) bulan lalu dan simpan/kirim ke akuntan |
 | Mingguan | Stok | **Beranda**: tidak ada nota yang lama belum diisi nominalnya; waste & pengajuan sudah diputuskan. Stock opname sesuai jadwal cafe |
+| Harian | Absensi | **Absensi & Jadwal → Absensi**: tidak ada "Belum absen pulang" atau "Hari kerja tanpa keterangan" yang lama |
+| Bulanan | Gaji | **Gaji & Kasbon → Slip gaji**: semua slip bulan lalu disetujui dan dibayar; tidak ada slip "Disetujui, belum dibayar" yang terlewat |
 | Bulanan | Update keamanan server | Otomatis (bagian 3.1); restart VPS di waktu sepi jika diminta: `sudo reboot` |
 
 Melihat log aplikasi jika ada keluhan:

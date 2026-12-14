@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useFormErrors } from '../lib/forms';
 import { BookingSettingsCard } from './booking/BookingSettingsCard';
+import { HrSettingsCard } from './hr/HrSettingsCard';
 import { Alert, Button, Card, Checkbox, LoadState, PageHeader, SelectField, TextField, useLoad, useToast } from '../components/ui';
 
 interface FormValue {
@@ -37,6 +38,7 @@ export function SettingsPage() {
       {data.data && <SettingsForm initial={data.data} onSaved={data.reload} />}
       <div className="settings">
         <BookingSettingsCard />
+        <HrSettingsCard />
       </div>
     </>
   );

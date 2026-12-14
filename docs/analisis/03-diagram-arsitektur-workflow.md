@@ -11,7 +11,7 @@ flowchart LR
   end
   subgraph LUAR["Perangkat lain (online saja)"]
     HP["HP / laptop Owner"]
-    STAF["Perangkat staf<br/>(kebijakan TBD 13)"]
+    STAF["HP pribadi karyawan<br/>(Akun Saya, absen GPS — G25)"]
   end
   subgraph VPS["VPS"]
     CADDY["Caddy<br/>HTTPS otomatis"]
@@ -260,22 +260,35 @@ flowchart TD
   I3 --> S2
 ```
 
-## 7. Payroll
+## 7. Absensi dan payroll
+
+> Status: **dibangun di Fase 6**. Nominal telat, tidak hadir, lembur, dan tanggal gajian diisi Owner (G22–G24); detail lain memakai usulan aman (PROPOSED, daftar P71–P87 di [08](08-keputusan-yang-dibutuhkan.md)).
 
 ```mermaid
-flowchart LR
-  A["Absensi + jadwal"] --> E["Sistem susun payroll bulanan"]
-  B["Lembur (dicatat Owner)"] --> E
-  C["Bonus"] --> E
-  D["Potongan telat/absen<br/>(aturan TBD 10)"] --> E
-  K["Saldo kasbon"] --> E
-  E --> F["DRAFT"] --> G{"Owner review"}
-  G -- "Ubah" --> F
-  G -- "Approve" --> H["APPROVED<br/>slip PDF tersedia untuk karyawan"]
-  H --> I["Pengingat tanggal gajian"]
-  I --> J["Bayar PENUH per karyawan<br/>tunai (kurangi kas laci) / transfer (kas bank)"]
-  J --> L["PAID<br/>potongan kasbon tercatat → saldo kasbon berkurang"]
+flowchart TD
+  subgraph HARIAN["Setiap hari"]
+    A1["Absen masuk di tablet cafe<br/>atau HP (GPS dalam radius)"] --> A2["Telat = jam masuk − jadwal<br/>(jadwal dicatat saat absen)"]
+    A2 --> A3["Absen pulang<br/>(batas: jadwal pulang + 4 jam)"]
+    A3 -. "lewat batas" .-> A4["Belum absen pulang →<br/>diisi Owner/penanggung jawab + alasan"]
+    A5["Hari kerja tanpa absen"] --> A6["Bukan alpa otomatis:<br/>catat izin/sakit/cuti/alpa<br/>(dibayar atau dipotong)"]
+  end
+  subgraph BULANAN["Akhir bulan (periode = 1 bulan kalender)"]
+    B1["Gaji pokok (berlaku akhir bulan)"] --> E["Buat payroll → slip DRAFT per karyawan"]
+    B2["Lembur & bonus (dicatat Owner)"] --> E
+    B3["Potongan telat / tidak hadir<br/>(aturan Owner; kosong = Owner mengisi)"] --> E
+    B4["Sisa kasbon → potongan wajib diisi<br/>(boleh 0, ≤ sisa)"] --> E
+    E --> G{"Semua lengkap?<br/>(tanpa hari tanpa keterangan,<br/>gaji bersih ≥ 0)"}
+    G -- "Belum" --> E
+    G -- "Setujui (Owner)" --> H["APPROVED: angka & bulan terkunci<br/>jurnal 5301 / 1301 / 2106<br/>slip & PDF terbuka untuk karyawan"]
+    H --> I["Pengingat tanggal gajian di Beranda"]
+    I --> J["Bayar PENUH per karyawan<br/>kas laci / transfer + bukti"]
+    J --> L["PAID"]
+  end
+  A6 --> B3
+  A2 --> B3
 ```
+
+Koreksi setelah disetujui tidak membuka slip lagi: dicatat sebagai tambahan/potongan di slip bulan berikutnya.
 
 ## 8. Kas dan keuangan
 

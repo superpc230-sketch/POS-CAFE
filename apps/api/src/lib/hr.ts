@@ -16,6 +16,7 @@ import {
   dayState,
   HR_DEFAULTS,
   hrSettingsSchema,
+  periodLabel,
   periodOf,
   periodRange,
   plannedShift,
@@ -520,7 +521,7 @@ export function draftCalc(ctx: PayslipContext, p: PayslipRecord): PayslipCalc {
 /** Peringatan yang tidak menahan persetujuan. */
 export function payslipWarnings(ctx: PayslipContext, today: string): string[] {
   const w: string[] = [];
-  if (!ctx.periodEnded) w.push(`Bulan ini belum selesai. Absensi setelah ${today} belum ada dan tidak ikut dihitung bila slip disetujui sekarang.`);
+  if (!ctx.periodEnded) w.push(`Bulan ini belum selesai. Absensi setelah ${Number(today.slice(8, 10))} ${periodLabel(today.slice(0, 7))} belum ada dan tidak ikut dihitung bila slip disetujui sekarang.`);
   if (ctx.summary.openCheckouts > 0) w.push(`Ada ${ctx.summary.openCheckouts} absensi tanpa jam pulang. Ini tidak mengubah gaji, tetapi sebaiknya dibereskan di halaman Absensi.`);
   return w;
 }

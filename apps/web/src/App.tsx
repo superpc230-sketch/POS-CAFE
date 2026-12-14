@@ -40,6 +40,12 @@ import { AssetsPage } from './pages/booking/AssetsPage';
 import { BookingPage } from './pages/booking/BookingPage';
 import { bkPerms, type BkPerms } from './pages/booking/common';
 import { KaraokePage } from './pages/booking/KaraokePage';
+import { AttendancePage } from './pages/hr/AttendancePage';
+import { hrPerms, useSharedDevice, type HrPerms } from './pages/hr/common';
+import { KasbonPage } from './pages/hr/KasbonPage';
+import { PayItemsPage } from './pages/hr/PayItemsPage';
+import { PayrollRunPage, PayrollRunsPage, PayslipPage } from './pages/hr/PayrollPage';
+import { SchedulePage } from './pages/hr/SchedulePage';
 
 function OwnerOnly({ children }: { children: ReactNode }) {
   const me = useMe();
@@ -73,6 +79,13 @@ function RequireFin({ allow, children }: { allow: (p: FinPerms) => boolean; chil
 function RequireBk({ allow, children }: { allow: (p: BkPerms) => boolean; children: ReactNode }) {
   const me = useMe();
   return allow(bkPerms(me)) ? <>{children}</> : <NoAccess />;
+}
+
+/** Halaman Absensi & Gaji: syarat sama dengan pemeriksaan di server. */
+function RequireHr({ allow, children }: { allow: (p: HrPerms) => boolean; children: ReactNode }) {
+  const me = useMe();
+  const shared = useSharedDevice();
+  return allow(hrPerms(me, shared)) ? <>{children}</> : <NoAccess />;
 }
 
 const KASIR = ['pos.order.manage', 'pos.queue.check', 'pos.payment.take'] as const;
@@ -166,6 +179,13 @@ function AppRoutes() {
         <Route path="/booking/perlu-tindakan" element={<RequireBk allow={(p) => p.bookingPage}><BookingPage key="tindakan" attention /></RequireBk>} />
         <Route path="/booking/karaoke" element={<RequireBk allow={(p) => p.karaokePage}><KaraokePage /></RequireBk>} />
         <Route path="/booking/aset" element={<RequireBk allow={(p) => p.assetPage}><AssetsPage /></RequireBk>} />
+        <Route path="/absensi" element={<RequireHr allow={(p) => p.attendancePage}><AttendancePage /></RequireHr>} />
+        <Route path="/absensi/jadwal" element={<RequireHr allow={(p) => p.attendancePage}><SchedulePage /></RequireHr>} />
+        <Route path="/gaji" element={<RequireHr allow={(p) => p.payrollPage || (p.owner && p.shared)}><PayrollRunsPage /></RequireHr>} />
+        <Route path="/gaji/bulan/:period" element={<RequireHr allow={(p) => p.payrollPage || (p.owner && p.shared)}><PayrollRunPage /></RequireHr>} />
+        <Route path="/gaji/slip/:id" element={<RequireHr allow={(p) => p.payrollPage || (p.owner && p.shared)}><PayslipPage /></RequireHr>} />
+        <Route path="/gaji/lembur-bonus" element={<RequireHr allow={(p) => p.payrollPage || (p.owner && p.shared)}><PayItemsPage /></RequireHr>} />
+        <Route path="/gaji/kasbon" element={<RequireHr allow={(p) => p.payrollPage || (p.owner && p.shared)}><KasbonPage /></RequireHr>} />
         <Route path="/akun" element={<AccountPage />} />
         <Route path="/setup" element={<Navigate to="/" replace />} />
         <Route path="/masuk" element={<Navigate to="/" replace />} />

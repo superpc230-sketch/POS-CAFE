@@ -82,6 +82,17 @@ Skala: **Dampak** (Tinggi/Sedang/Rendah) × **Kemungkinan** (Tinggi/Sedang/Renda
 | R44 | **Aset rusak tetap dipakai atau hilang tanpa jejak** | Rendah | Sedang | Semua akun bisa melapor dengan foto. Owner menandai "Tidak bisa dipakai" agar aset tidak bisa dipinjam. Pemakaian aset portable tercatat siapa dan kapan; satu aset hanya di satu tempat dalam satu waktu |
 | R45 | **Migrasi 0012 gagal karena extension `btree_gist` tidak tersedia** | Sedang | Rendah | Image `postgres:16-alpine` di `compose.yaml` sudah membawa `btree_gist`, dan akun database bawaan (`pos`) berhak membuatnya, jadi migrasi membuatnya otomatis (`CREATE EXTENSION IF NOT EXISTS`). Bila memakai database lain dengan akun yang bukan superuser, extension dibuat sekali oleh admin database. Langkah di [runbook](../runbook.md) §10 |
 
+## H. Karyawan, absensi, payroll (dibangun di Fase 6)
+
+| # | Risiko | Dampak | Kemungkinan | Penanganan |
+|---|---|---|---|---|
+| R46 | **Gaji/kasbon tunai terlihat di buku kas laci** oleh pemegang izin lihat kas (Supervisor, Kasir/Ops) | Sedang | Sedang | Catatan buku kas tidak menyebut nama karyawan ("Gaji dibayar tunai", "Kasbon karyawan KB-…"), tetapi nominalnya tetap terlihat karena dibutuhkan untuk mencocokkan uang laci. Bila hanya satu orang dibayar hari itu, nominalnya bisa ditebak. **Saran:** bayar gaji dan kasbon lewat **transfer**; transfer tidak masuk buku kas laci |
+| R47 | **Lokasi GPS dipalsukan** (aplikasi fake GPS) untuk absen dari rumah | Sedang | Rendah–Sedang | Absen dari HP hanya dalam radius titik cafe dengan akurasi GPS yang cukup; lokasi, akurasi, jarak, dan perangkat tersimpan di setiap absensi dan terlihat di papan absensi ("HP (GPS)" / "Tablet cafe"). Browser tidak bisa mendeteksi fake GPS secara pasti. Bila ada kecurigaan, Owner bisa mematikan absen dari HP di Pengaturan sehingga absen hanya di tablet cafe |
+| R48 | **Slip disetujui sebelum bulan selesai** sehingga absensi sisa bulan tidak ikut terhitung | Sedang | Sedang | Slip Draft menampilkan peringatan "Bulan ini belum selesai…". Setelah disetujui bulan itu terkunci; telat/izin sesudahnya tidak bisa dicatat untuk bulan itu, jadi koreksi masuk slip bulan berikutnya sebagai tambahan/potongan. **Saran:** setujui setelah tanggal terakhir bulan, kecuali gajian memang sebelum akhir bulan |
+| R49 | **Nominal potongan/lembur tidak konsisten antar bulan** karena aturan belum diisi dan diketik manual tiap slip | Sedang | Tinggi (sampai aturan diisi) | Sesuai jawaban Owner (G22–G24) aplikasi tidak memakai angka bawaan. Slip tidak bisa disetujui sebelum nominalnya diisi (boleh 0), dan isian pengganti tercatat di slip + jejak audit. Mengisi rentang telat, potongan tidak hadir, dan tarif lembur di Pengaturan membuat hitungan otomatis dan seragam |
+| R50 | **Lupa absen pulang / hari kerja tanpa keterangan menumpuk** sebelum gajian | Rendah | Sedang | Tampil di Beranda dan papan absensi ("Belum absen pulang", "Hari kerja tanpa keterangan"). Hari tanpa keterangan **menahan persetujuan slip**, jadi tidak ada potongan alpa yang terjadi diam-diam |
+| R51 | **Data gaji terbuka di tablet bersama** | Tinggi | Rendah | Server menolak semua permintaan data gaji/kasbon dari perangkat terdaftar, termasuk untuk Owner; menu Gaji & Kasbon dan bagian gaji di Akun Saya disembunyikan. Diuji otomatis (API dan browser) |
+
 ## Risiko teratas yang paling perlu diperhatikan Owner
 
 1. **R2/R3**: pilih tablet Android dan jangan pernah menghapus data browser di tablet POS.
@@ -90,3 +101,4 @@ Skala: **Dampak** (Tinggi/Sedang/Rendah) × **Kemungkinan** (Tinggi/Sedang/Renda
 4. **R24**: setujui fase demi fase, jangan semua sekaligus.
 5. **R32**: biasakan semua uang yang keluar dari laci dicatat di aplikasi pada saat itu juga.
 6. **R39/R42**: DP baru dianggap masuk setelah dicek di mutasi rekening; isi tarif ekstensi karaoke sebelum karaoke berbayar dipakai.
+7. **R46/R48/R49**: bayar gaji & kasbon lewat transfer; setujui slip setelah bulan selesai; isi aturan telat, potongan tidak hadir, dan tarif lembur supaya hitungan seragam.

@@ -9,6 +9,7 @@ import { RolePicker } from '../components/RolePicker';
 import { TempPasswordDialog } from '../components/TempPasswordDialog';
 import { Alert, Button, Card, ConfirmDialog, LoadState, PageHeader, TextField, useLoad, useToast } from '../components/ui';
 import { accountBadge } from './EmployeesPage';
+import { SalaryCard } from './hr/SalaryCard';
 
 export function EmployeeDetailPage() {
   const { id = '' } = useParams();
@@ -37,6 +38,9 @@ export function EmployeeDetailPage() {
         ) : (
           <CreateAccountCard employee={employee} roles={roles} onCreated={(r) => { setTemp(r); data.reload(); }} />
         )}
+      </div>
+      <div className="settings">
+        <SalaryCard employeeId={employee.id} />
       </div>
       <TempPasswordDialog result={temp} onClose={() => setTemp(null)} />
     </>

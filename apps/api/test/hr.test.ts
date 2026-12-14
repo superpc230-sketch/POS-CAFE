@@ -34,7 +34,8 @@ const FAR = { lat: -6.21, lng: 106.816666, accuracy: 15 };
 let ctx: TestCtx;
 let owner: Agent;
 let tablet: Agent; // browser tablet cafe terdaftar (Owner yang mendaftarkan)
-const staff: Record<string, { agent: Agent; userId: string; employeeId: string; password: string }> = {};
+type Staff = { agent: Agent; userId: string; employeeId: string; password: string };
+const staff = {} as Record<'andi' | 'budi' | 'citra' | 'dina', Staff>;
 let today: string;
 let CUR: string;
 

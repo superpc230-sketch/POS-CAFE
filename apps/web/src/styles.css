@@ -611,3 +611,12 @@ details.card > summary { cursor: pointer; font-weight: var(--font-weight-semibol
 .karaoke-card.warning { border-color: var(--color-feedback-warning-border); background: var(--color-feedback-warning-background); }
 .karaoke-card.overtime { border-color: var(--color-feedback-danger-border); background: var(--color-feedback-danger-background); }
 .settings + .settings { margin-top: var(--space-4); }
+
+/* ---------- Fase 6: Absensi, Jadwal, Gaji ---------- */
+.my-hr { margin-bottom: var(--space-6); }
+.field.sr-label > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.schedule-table th.is-today { color: var(--color-text-primary); background: var(--color-background-brand-subtle); }
+.schedule-table td.shift-off { color: var(--color-text-secondary); }
+.schedule-table td.shift-override { background: var(--color-feedback-info-background, #eef5ff); }
+.adj-row { align-items: flex-end; }
+.adj-row > .btn { margin-bottom: var(--space-1); }
