@@ -1,5 +1,5 @@
 # Pemeriksaan otomatis setiap kali kode dikirim ke GitHub:
-# typecheck, tes API & aturan bersama, build, tes browser (Playwright), build image Docker, dan pemindai secret.
+# typecheck, cek celah paket (npm audit), tes API & aturan bersama, build, tes browser (Playwright), build image Docker, dan pemindai secret.
 name: CI
 
 on:
@@ -35,6 +35,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Cek celah keamanan paket yang ikut berjalan di server/tablet (npm audit)
+        run: npm audit --omit=dev --audit-level=high
       - name: Buat database e2e
         run: PGPASSWORD=ci psql -h 127.0.0.1 -U ci -d pos_test -c "create database pos_e2e"
       - run: npm run typecheck

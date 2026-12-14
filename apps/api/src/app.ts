@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import Fastify, { type FastifyContextConfig, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import type { AppConfig } from './config';
@@ -53,6 +53,19 @@ declare module 'fastify' {
     /** Boleh dipanggil walau pengguna masih wajib ganti password. */
     allowMustChange?: boolean;
   }
+  interface FastifyInstance {
+    /** Daftar semua endpoint API beserta aturan aksesnya (dipakai uji keamanan & dokumentasi). */
+    routeInventory: RouteInfo[];
+  }
+}
+
+export interface RouteInfo {
+  method: string;
+  url: string;
+  access: Access;
+  permission: string | null;
+  anyPermission: readonly string[] | null;
+  allowMustChange: boolean;
 }
 
 export interface Deps {
@@ -86,6 +99,23 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
   app.removeContentTypeParser('text/plain');
 
   await app.register(cookie);
+  const inventory: RouteInfo[] = [];
+  app.decorate('routeInventory', inventory);
+  app.addHook('onRoute', (r) => {
+    if (!r.url.startsWith('/api/')) return;
+    const cfg = (r.config ?? {}) as FastifyContextConfig;
+    for (const method of [r.method].flat()) {
+      if (method === 'HEAD' || method === 'OPTIONS') continue;
+      inventory.push({
+        method,
+        url: r.url,
+        access: cfg.access ?? 'user',
+        permission: cfg.permission ?? null,
+        anyPermission: cfg.anyPermission ?? null,
+        allowMustChange: cfg.allowMustChange ?? false,
+      });
+    }
+  });
   app.decorateRequest('auth', null);
   app.decorateRequest('device', null);
 
