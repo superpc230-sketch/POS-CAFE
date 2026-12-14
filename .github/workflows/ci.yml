@@ -57,6 +57,8 @@ jobs:
         run: docker build -t pos-cafe-backup:ci infra/backup
       - name: Validasi compose.yaml
         run: cp .env.example .env && sed -i 's/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=x/; s/^RESTIC_REPOSITORY=$/RESTIC_REPOSITORY=x/; s/^RESTIC_PASSWORD=$/RESTIC_PASSWORD=x/' .env && docker compose config --quiet
+      - name: Latihan backup & pemulihan dengan image asli (backup → uji pulih + Cek Data → pulih penuh)
+        run: sh infra/scripts/ci-backup-drill.sh
 
   secret-scan:
     runs-on: ubuntu-latest

@@ -531,5 +531,7 @@ export async function runDataChecks(db: Db, outletId: string): Promise<DataCheck
       results.push({ id: def.id, group: def.group, title: def.title, status: 'ERROR', summary: 'Pemeriksaan gagal dijalankan.', details: [(e as Error).message.slice(0, 200)], hint: 'Laporkan ke tim teknis.' });
     }
   }
+  const order: DataCheckGroup[] = ['SALES', 'STOCK', 'FINANCE', 'BOOKING', 'PAYROLL', 'SYNC'];
+  results.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)); // stabil: urutan dalam grup tetap
   return { checkedAt: new Date().toISOString(), durationMs: Date.now() - started, status: worstStatus(results), journalsPosted: posting.posted, results };
 }

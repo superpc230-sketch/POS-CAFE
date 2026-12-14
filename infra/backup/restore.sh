@@ -18,6 +18,7 @@ if [ "$ACTIVE" != "0" ]; then
   exit 1
 fi
 
+START=$(date +%s)
 log "Mengambil backup $SNAP…"
 restic dump --host pos --tag db "$SNAP" pos.dump > "$TMP"
 log "Mengganti database $PGDATABASE…"
@@ -25,4 +26,4 @@ dropdb --maintenance-db=postgres "$PGDATABASE"
 createdb --maintenance-db=postgres "$PGDATABASE"
 pg_restore --no-owner --no-privileges --exit-on-error -d "$PGDATABASE" "$TMP"
 rm -f "$TMP"
-log "PEMULIHAN SELESAI. Nyalakan aplikasi: docker compose start app"
+log "PEMULIHAN SELESAI dalam $(( $(date +%s) - START )) detik. Nyalakan aplikasi: docker compose start app"
