@@ -243,6 +243,8 @@ Yang **sudah pasti** dari blueprint (§2.5, §10, §12, §16) dan jawaban Owner 
 
 ## Keputusan sementara di Fase 7 (PROPOSED) — mohon dicek Owner
 
+**Disetujui Owner (14 Des 2026)** bersama hasil Fase 7. Tetap bisa diubah kapan saja.
+
 Fase 7 tidak menambah aturan uang. Usulan di bawah hanya soal pemeriksaan, batas teknis, dan cara kerja saat go-live. Dasarnya hasil uji Fase 7 ([07](07-fase-deliverable-acceptance.md#fase-7--go-live)).
 
 | No | Hal | Usulan yang dipakai sekarang | Bisa diubah di |
@@ -258,4 +260,4 @@ Fase 7 tidak menambah aturan uang. Usulan di bawah hanya soal pemeriksaan, batas
 
 ---
 
-Masih terbuka dari daftar sebelumnya: **TBD 3** tarif ekstensi karaoke (kolom kosong di Pengaturan), **TBD 4** ambang DP hangus/dikembalikan, **K2** VPS & domain, pilihan akhir tempat backup (Google Drive atau S3, [runbook](../runbook.md) §7.1), **K6** model/lebar kertas/cara sambung printer EPPOS, server staging, **tanggal go-live**. K9 dan K13 sudah dijawab (G19, G20). Untuk Fase 6: isi titik lokasi cafe, rentang telat, potongan tidak hadir, tarif lembur, dan tanggal gajian di **Pengaturan → Karyawan & gaji** (tanpa itu aplikasi tetap jalan; Owner mengetik nominal di slip).
+Masih terbuka dari daftar sebelumnya: **TBD 3** tarif ekstensi karaoke (kolom kosong di Pengaturan), **TBD 4** ambang DP hangus/dikembalikan, **K2** VPS & domain, pilihan akhir tempat backup (Google Drive atau S3, [runbook](../runbook.md) §7.1), **K6** model/lebar kertas/cara sambung printer EPPOS, server staging, **tanggal go-live**. Owner (14 Des 2026): belum siap menjawab; ditunda sampai Owner siap, pemasangan di server sungguhan menunggu jawaban ini. K9 dan K13 sudah dijawab (G19, G20). Untuk Fase 6: isi titik lokasi cafe, rentang telat, potongan tidak hadir, tarif lembur, dan tanggal gajian di **Pengaturan → Karyawan & gaji** (tanpa itu aplikasi tetap jalan; Owner mengetik nominal di slip).

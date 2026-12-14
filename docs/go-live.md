@@ -10,7 +10,7 @@ Tanda: **CONFIRMED** = sudah diputuskan Owner. **PROPOSED** = usulan, menunggu p
 
 ## 0. Yang masih harus diputuskan sebelum go-live
 
-Tanpa ini aplikasi belum bisa dipasang di server sungguhan:
+Tanpa ini aplikasi belum bisa dipasang di server sungguhan. **Status 14 Des 2026:** hasil Fase 7 disetujui Owner; keputusan di bawah belum siap dan ditunggu dari Owner.
 
 | Keputusan | Status | Kenapa penting |
 |---|---|---|
