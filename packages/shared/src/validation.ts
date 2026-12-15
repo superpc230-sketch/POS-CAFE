@@ -7,6 +7,22 @@ z.config({
 });
 import { APPROVAL_SCOPE_CODES, PERMISSION_CODES } from './permissions';
 
+/**
+ * Buang karakter NUL (U+0000) dari semua teks di dalam data (termasuk nama kunci).
+ * Karakter ini tidak terlihat, tidak pernah bermakna untuk cafe, dan tidak bisa disimpan PostgreSQL:
+ * tanpa ini, teks tempelan yang membawanya membuat server error atau menyumbat antrean sinkron tablet.
+ */
+export function stripNul<T>(value: T, depth = 0): T {
+  if (typeof value === 'string') return (value.includes('\u0000') ? value.replace(/\u0000/g, '') : value) as T;
+  if (value === null || typeof value !== 'object' || depth > 64) return value;
+  if (Array.isArray(value)) return value.map((v) => stripNul(v, depth + 1)) as T;
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value)) out[stripNul(k)] = stripNul(v, depth + 1);
+  return out as T;
+}
+
 /** Zona waktu yang bisa dipilih saat setup (keputusan Owner G10). */
 export const TIMEZONES = [
   { value: 'Asia/Jakarta', label: 'WIB (Jakarta, Sumatra, Jawa, Kalimantan Barat & Tengah)' },

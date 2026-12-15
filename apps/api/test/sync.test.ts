@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { resumeChallengeString, type PosEventType, type PosSnapshot, type PosSyncResult, type SessionDetail, type SyncIssueRow } from '@pos/shared';
+import { parsePosEvent, resumeChallengeString, type PosEventType, type PosSnapshot, type PosSyncResult, type SessionDetail, type SyncIssueRow } from '@pos/shared';
 import { newId } from '../src/lib/ids';
 import { signEvent } from '../src/lib/device-keys';
 import { Agent, createStaff, dataCheckErrors, freshApp, OWNER_PASSWORD, setupOwner, type TestCtx } from './helpers';
@@ -216,6 +216,24 @@ describe('Kirim antrean dari tablet', () => {
     expect(d.body).toMatchObject({ customerName: 'Budi S', status: 'OPEN' });
     expect(d.body.items).toHaveLength(1);
     ids.takeaway = sid;
+  });
+
+  it('teks berisi karakter NUL: tablet membuangnya sebelum ditandatangani; kiriman lama ditolak jelas, antrean tidak macet', async () => {
+    const device = new Agent(ctx.app).shareDeviceWith(tablet);
+    // Tablet versi sekarang: parsePosEvent membuang NUL sebelum event ditandatangani.
+    const sid = newId();
+    const typed = { sessionId: sid, billNo: nextBill(), kind: 'TAKEAWAY', tableId: null, customerName: 'Ra\u0000ni', guestCount: null, tax: TAX };
+    const parsed = parsePosEvent('session.open', typed);
+    expect(parsed.ok).toBe(true);
+    const clean = ev('session.open', (parsed as { event: { payload: Record<string, unknown> } }).event.payload);
+    expect((await sync(device, [clean])).results[0]).toMatchObject({ status: 'APPLIED' });
+    expect((await owner.get<SessionDetail>(`/api/pos/sessions/${sid}`)).body.customerName).toBe('Rani');
+    // Kiriman lama yang masih membawa NUL: ditolak sebagai event rusak (bukan error server berulang).
+    const old = ev('session.open', { ...typed, sessionId: newId(), billNo: nextBill() });
+    const r = await sync(device, [old]);
+    expect(r.results[0]).toMatchObject({ status: 'REJECTED', code: 'BAD_SIGNATURE' });
+    // Owner melihatnya di Sinkron Tablet dan bisa membuangnya.
+    expect((await owner.post(`/api/pos/sync/issues/${old.id}/discard`, { reason: 'Uji teks NUL' })).status).toBe(200);
   });
 
   it('tanda tangan salah ditolak dan event berikutnya di tagihan itu tertahan', async () => {

@@ -43,7 +43,7 @@ export const deviceRoutes: FastifyPluginAsync<Deps> = async (app, { db, config }
     const rows = await db
       .select({
         d: devices,
-        pinUserCount: sql<number>`(select count(*)::int from device_user_pins p where p.device_id = ${devices.id})`,
+        pinUserCount: sql<number>`(select count(*)::int from device_user_pins p where p.device_id = devices.id)`,
       })
       .from(devices)
       .where(eq(devices.outletId, req.auth!.outletId))

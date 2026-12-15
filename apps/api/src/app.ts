@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import Fastify, { LogController, type FastifyContextConfig, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
+import { stripNul } from '@pos/shared';
 import type { AppConfig } from './config';
 import type { Db } from './db/client';
 import { AppError, forbidden, unauthorized } from './lib/errors';
@@ -138,6 +139,15 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
     return payload;
   });
 
+  // Karakter NUL tidak bisa disimpan database dan tidak pernah bermakna: dibuang dari isian, query, dan alamat
+  // sebelum divalidasi, supaya teks tempelan yang membawanya tidak membuat server error.
+  app.addHook('preValidation', async (req) => {
+    if (!req.url.startsWith('/api/')) return;
+    if (req.body !== undefined) req.body = stripNul(req.body);
+    req.query = stripNul(req.query);
+    req.params = stripNul(req.params);
+  });
+
   app.addHook('preHandler', async (req) => {
     if (!req.url.startsWith('/api/')) return;
 
@@ -179,6 +189,10 @@ export async function buildApp(deps: Deps, opts: { logger?: FastifyServerOptions
     const e = err as { statusCode?: number; code?: string; message: string };
     // Ditolak oleh penjaga database (trigger): transaksi tertutup / data tidak boleh dihapus.
     // ID/angka dengan format salah di alamat atau isian (mis. UUID rusak) → bukan kesalahan server.
+    // Teks yang tidak bisa disimpan database (mis. karakter kontrol yang lolos) → isian ditolak, bukan error server.
+    if (pgError(err)?.code === '22021' || pgError(err)?.code === '22P05') {
+      return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Isian berisi karakter yang tidak didukung. Hapus lalu ketik ulang.' } });
+    }
     if (pgError(err)?.code === '22P02') {
       return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: 'Permintaan tidak valid.' } });
     }

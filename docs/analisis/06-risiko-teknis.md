@@ -115,6 +115,8 @@ Rincian di [keamanan](../keamanan.md) dan [kebutuhan-server](../kebutuhan-server
 | R60 | **Disk VPS penuh** (log, versi lama, foto) sehingga server berhenti | Tinggi | Sedang | Log dibatasi 50 MB per layanan; `deploy.sh` menghapus versi lama dan cache build; sisa disk tampil setiap update dan dicek bulanan. Perkiraan pemakaian ± 10–15 GB tahun pertama |
 | R61 | **VPS terlalu kecil atau terlalu mahal** | Sedang | Sedang | Diukur dengan data setahun: 2 vCPU/2 GB nyaman, 1 vCPU/1 GB cukup untuk mulai (dengan swap). Pilih penyedia yang bisa naik spek tanpa pasang ulang |
 | R62 | **Backup ikut dihapus bila VPS dibobol** (kunci backup ada di VPS) | Tinggi | Rendah | Tempat backup dengan riwayat/Sampah (Google Drive ± 30 hari; S3 versioning/object lock) dan uji pemulihan bulanan |
+| R63 | **Angka ringkasan di layar salah diam-diam** (kueri ringkasan merujuk kolom yang salah, tes hanya memeriksa total) | Sedang | Rendah | **Ditutup** (pemeriksaan 15 Des 2026): jumlah item & tanda QRIS menunggu di papan kasir diperbaiki dan dikunci tes. Simulasi acak 160–300 tagihan (`simulation.test.ts`) mencocokkan setiap langkah, dashboard, kas, stok, dan laporan dengan model terpisah |
+| R64 | **Teks tempelan dengan karakter tak terlihat (NUL)** membuat server error atau menyumbat antrean sinkron tablet | Sedang | Rendah | **Ditutup:** karakter NUL dibuang di tablet sebelum aksi ditandatangani dan di server sebelum divalidasi; kiriman lama yang masih membawanya ditolak jelas dan muncul di Sinkron Tablet (tidak macet) |
 
 ## Risiko teratas yang paling perlu diperhatikan Owner
 

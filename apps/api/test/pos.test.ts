@@ -136,7 +136,8 @@ describe('Sesi meja dan pesanan (§4.1)', () => {
     const board = await kasir.get('/api/pos/board');
     const t01 = board.body.floors[0].tables.find((t: { id: string }) => t.id === ids.t01);
     expect(t01.status).toBe('OCCUPIED');
-    expect(t01.openSession).toMatchObject({ id: s.id, total: 130_000 });
+    // Jumlah item aktif di papan meja dihitung dari item tagihan ini (bukan 0).
+    expect(t01.openSession).toMatchObject({ id: s.id, total: 130_000, itemCount: 8, pendingQris: 0 });
   });
 
   it('nama & harga disalin saat dipesan: perubahan harga menu tidak mengubah tagihan berjalan', async () => {
@@ -365,6 +366,10 @@ describe('Pembayaran (§4.4): split, QRIS manual, tunai', () => {
     r = await pay(kasir, r.body, { method: 'QRIS', amount: 23_000, reference: 'REF-778' });
     expect(r.body.status).toBe('OPEN');
     const qris = r.body.payments.find((p) => p.method === 'QRIS' && p.status === 'PENDING_VERIFICATION')!;
+    // Papan meja menandai QRIS yang menunggu verifikasi.
+    const board = (await kasir.get('/api/pos/board')).body;
+    const t21 = board.floors.flatMap((f: { tables: unknown[] }) => f.tables).find((t: { id: string }) => t.id === ids.t21);
+    expect(t21.openSession).toMatchObject({ id: s.id, itemCount: 3, pendingQris: 1 });
 
     // role tanpa izin verifikasi QRIS ditolak
     const roles = (await owner.get('/api/roles')).body as { id: string; code: string; permissionCodes: string[] }[];
@@ -449,6 +454,8 @@ describe('Pembayaran (§4.4): split, QRIS manual, tunai', () => {
     const r = await kasir.post<SessionDetail>('/api/pos/sessions', { id: newId(), kind: 'TAKEAWAY', customerName: 'Budi' });
     expect(r.status).toBe(201);
     const t = await sendOrder(kasir, r.body.id, [{ menuItemId: ids.kopi!, qty: 1 }]);
+    const board = (await kasir.get('/api/pos/board')).body;
+    expect(board.takeaways.find((x: { id: string }) => x.id === t.id)).toMatchObject({ customerName: 'Budi', itemCount: 1, pendingQris: 0 });
     const both = await Promise.all([
       pay(kasir, t, { method: 'CASH', amount: 18_000, cashReceived: 20_000 }),
       pay(kasir, t, { method: 'CASH', amount: 18_000, cashReceived: 18_000 }),

@@ -17,6 +17,7 @@ import {
   stationSchema,
   textSchema,
 } from './pos';
+import { stripNul } from './validation';
 
 /**
  * Event POS dari Tablet POS offline (Fase 2, Blueprint §1.3, doc 03 §4).
@@ -212,7 +213,7 @@ export function parsePosEvent(
   type: PosEventType,
   payload: unknown,
 ): { ok: true; event: ParsedPosEvent } | { ok: false; message: string; fields: Record<string, string> } {
-  const r = POS_EVENT_PAYLOADS[type].safeParse(payload);
+  const r = POS_EVENT_PAYLOADS[type].safeParse(stripNul(payload));
   if (r.success) return { ok: true, event: { type, payload: r.data } as ParsedPosEvent };
   const fields: Record<string, string> = {};
   for (const i of r.error.issues) {

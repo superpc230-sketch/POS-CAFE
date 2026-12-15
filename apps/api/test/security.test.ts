@@ -204,12 +204,34 @@ describe('Uji keamanan: semua endpoint API', () => {
         }
       }
       if (r.method === 'GET') {
-        const q = '?date=kemarin&from=xx&to=2026-13-45&period=abc&limit=-5&offset=1e99&q=%27%3B--&status=ZZZ&page=0';
+        const q = '?date=kemarin&from=xx&to=2026-13-45&period=abc&limit=-5&offset=1e99&q=%27%3B--&status=ZZZ&page=0&search=a%00b&kind=%00';
         const res = await raw('GET', fillParams(r.url, 'valid') + q, ownerCookie);
         if (res.status >= 500) crashed.push(`GET ${r.url}${q} → ${res.status} ${res.text.slice(0, 200)}`);
       }
     }
     expect(crashed).toEqual([]);
+  });
+
+  it('teks berisi karakter NUL (tak terlihat) disimpan tanpa karakter itu, bukan error server', async () => {
+    const nul = (t: string) => `${t.slice(0, 2)}\u0000${t.slice(2)}`;
+    const post = async (url: string, body: unknown) => raw('POST', url, ownerCookie, JSON.stringify(body));
+    const emp = await post('/api/employees', { fullName: nul('Sari Nul') });
+    expect(emp.status, emp.text).toBe(201);
+    const list = (await raw('GET', '/api/employees', ownerCookie)).body as { id: string; fullName: string }[];
+    expect(list.find((e) => e.id === (emp.body as { id: string }).id)?.fullName).toBe('Sari Nul');
+    const cat = await post('/api/pos/menu/categories', { name: nul('Minuman'), station: 'DRINK' });
+    expect(cat.status, cat.text).toBe(201);
+    const menu = await post('/api/pos/menu/items', { categoryId: (cat.body as { id: string }).id, name: nul('Es Teh'), price: 5_000 });
+    expect(menu.status, menu.text).toBe(201);
+    const menuList = (await raw('GET', '/api/pos/menu', ownerCookie)).body as { items: { id: string; name: string }[] };
+    expect(menuList.items.find((m) => m.id === (menu.body as { id: string }).id)?.name).toBe('Es Teh');
+    const s = await post('/api/pos/sessions', { id: randomUUID(), kind: 'TAKEAWAY', customerName: nul('Budi') });
+    expect(s.status, s.text).toBe(201);
+    expect((s.body as { customerName: string }).customerName).toBe('Budi');
+    // Query & alamat dengan NUL tidak membuat error server.
+    for (const url of ['/api/employees?search=%00', '/api/pos/history?date=2026-12-14%00', `/api/pos/sessions/${randomUUID()}%00`]) {
+      expect((await raw('GET', url, ownerCookie)).status, url).toBeLessThan(500);
+    }
   });
 
   it('pesan error tidak membocorkan detail internal (stack, SQL)', async () => {

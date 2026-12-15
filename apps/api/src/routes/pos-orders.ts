@@ -77,8 +77,8 @@ export const posOrderRoutes: FastifyPluginAsync<Deps> = async (app, { db }) => {
         guestCount: tableSessions.guestCount,
         openedAt: tableSessions.openedAt,
         total: tableSessions.total,
-        itemCount: sql<number>`(select coalesce(sum(qty - cancelled_qty), 0)::int from order_items where session_id = ${tableSessions.id})`,
-        pendingQris: sql<number>`(select count(*)::int from payments where session_id = ${tableSessions.id} and status = 'PENDING_VERIFICATION')`,
+        itemCount: sql<number>`(select coalesce(sum(oi.qty - oi.cancelled_qty), 0)::int from order_items oi where oi.session_id = table_sessions.id)`,
+        pendingQris: sql<number>`(select count(*)::int from payments p where p.session_id = table_sessions.id and p.status = 'PENDING_VERIFICATION')`,
       })
       .from(tableSessions)
       .where(and(eq(tableSessions.outletId, outletId), eq(tableSessions.status, 'OPEN'), eq(tableSessions.kind, 'TAKEAWAY')))

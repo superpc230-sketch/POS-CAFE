@@ -204,7 +204,7 @@ Fase ini tidak menambah modul baru dan **tidak mengubah struktur database** (tid
 | Checklist & rollback | [go-live.md](../go-live.md): H-7 s.d. H-1, hari H, minggu pertama, kembali ke versi lama (diuji: 8 detik), server mati (nota darurat, P94), kembali ke cara lama, target RPO/RTO (P93) |
 
 **Acceptance Fase 7:** semua lulus tes otomatis (status: **disetujui Owner 14 Des 2026**; pemasangan di server sungguhan menunggu keputusan di go-live.md §0).
-- [x] Uji keamanan menyeluruh. — `apps/api/test/security.test.ts` (13 tes: inventaris endpoint, 401/403 untuk semua endpoint, input rusak tanpa 500, error tanpa bocoran, header, cookie, hash Argon2id)
+- [x] Uji keamanan menyeluruh. — `apps/api/test/security.test.ts` (15 tes: inventaris endpoint, 401/403 untuk semua endpoint, input rusak tanpa 500, error tanpa bocoran, header, cookie, hash Argon2id)
 - [x] Uji backup/restore terakhir. — `infra/scripts/ci-backup-drill.sh` (CI: backup → pulih ke database baru → 81 tabel identik → Cek Data cocok → login); `infra/scripts/restore-test.sh`; latihan manual: pulih 26 detik, kembali ke versi lama 8 detik
 - [x] Uji performa (tablet lambat & data banyak). — CPU 4× lebih lambat + Wi-Fi 10 Mbps: tambah menu ± 0,13 detik, kirim pesanan ± 0,4 detik. Data setahun (54.750 tagihan, 219.000 item): layar kasir 39 ms (21 KB), foto data tablet 81 ms (44 KB), laporan keuangan setahun 0,25 detik, Cek Data 1,1 detik, pembukuan jurnal pertama 19,6 detik lalu 0,15 detik; `apps/api/test/pos.test.ts` ("item belum dicentang dari tagihan lunas hilang dari antrean & foto tablet setelah PAID_QUEUE_HOURS jam"); `packages/shared/test/pos-local.test.ts`
 - [x] Simulasi offline seharian. — `apps/web/e2e/fase7.spec.ts` ("simulasi sehari tanpa internet: 30 tagihan, refresh & buka ulang aplikasi, internet putus-sambung saat kirim → tidak ada yang ganda atau hilang"), lalu Cek Tablet di tablet yang sama: 0 belum siap
@@ -213,6 +213,23 @@ Fase ini tidak menambah modul baru dan **tidak mengubah struktur database** (tid
 - [x] Checklist go-live & rencana rollback. — [go-live.md](../go-live.md); rollback diuji dengan latihan di atas
 
 **Belum bisa diuji dari sini (perlu perangkat & server asli):** tablet kasir sungguhan (jalankan Cek Tablet di tiap tablet), printer struk (K6), VPS & domain (K2), lokasi backup di luar VPS, staging terpisah. Semua tercantum di go-live.md §0.
+
+### Pemeriksaan menyeluruh semua fitur (15 Des 2026)
+
+Permintaan Owner: "cek semua fitur jangan sampai ada kecacatan". Yang dijalankan:
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Semua tes otomatis (sebelum perbaikan) | Lulus: 143 tes shared, 230 tes API, 49 tes browser |
+| Semua halaman × 5 peran (Owner, Supervisor, Kasir, Stok, Karyawan) × tablet & ponsel = 430 halaman, dicatat: error di layar/console, jawaban server gagal, halaman melebar ke samping, teks "undefined/NaN" | 0 masalah teknis. Dari tangkapan layar ditemukan **cacat 1** (di bawah) |
+| Alamat halaman dengan ID tidak dikenal/rusak | Semua menampilkan pesan "tidak ditemukan"/"tidak valid", tidak ada layar kosong |
+| Simulasi operasional acak (`apps/api/test/simulation.test.ts`): 160 tagihan (CI) dan 9 × 300 tagihan dengan urutan acak berbeda — buka meja/takeaway, pesanan bertahap, batal sebagian, diskon item/tagihan, hapus diskon, pindah meja, tunai/QRIS/split, QRIS diverifikasi/dibatalkan, batal bayar, tagihan Rp0, batal tagihan, pajak dinyalakan & diganti di tengah hari, resep diganti di tengah hari, barang datang, waste, kas kecil, uang keluar/masuk laci, closing | Setiap langkah cocok dengan hitungan model terpisah (total, diskon, pajak, sisa bayar, status, meja); aturan penolakan sama persis; dashboard, kas laci, stok bahan, dan laporan keuangan cocok; **Cek Data: 0 tidak cocok** |
+| Nilai batas (96 percobaan): harga Rp0/Rp1/Rp1 miliar/lebih, jumlah 0/1/99/100, 60/61 baris pesanan, tagihan > Rp1 miliar, persen 0,001/0,01/100,01, uang diterima kurang, kas/kasbon/gaji negatif/pecahan/terlalu besar, stok 0/negatif/sangat besar/desimal, teks 20.000 huruf, emoji, kode HTML/SQL, JSON rusak | Semua ditolak/diterima dengan benar, angka besar aman (tidak meluap). Ditemukan **cacat 2** (di bawah) |
+| Syarat wajib blueprint §16 | Semua punya tes; nama tes yang dirujuk di dokumen ini dicek otomatis masih ada |
+
+**Cacat yang ditemukan dan sudah diperbaiki:**
+1. **Papan kasir di HP/komputer (bukan Tablet POS) selalu menulis "0 item" untuk takeaway, dan tanda "QRIS" (menunggu verifikasi) tidak pernah muncul** di kotak meja/takeaway. Penyebab: kueri ringkasan merujuk kolom yang salah. Tablet POS tidak terdampak (menghitung dari data di tablet). Dikunci tes di `pos.test.ts`.
+2. **Teks yang membawa karakter tak terlihat NUL** (bisa terbawa saat menempel teks dari aplikasi lain) membuat server menjawab error, dan bila dari tablet offline, **antrean sinkron tablet macet** (dikirim ulang terus). Sekarang karakter itu dibuang di tablet sebelum aksi ditandatangani dan di server sebelum diperiksa; kiriman tablet versi lama yang masih membawanya ditolak jelas dan tampil di Sinkron Tablet. Dikunci tes di `security.test.ts`, `sync.test.ts`, `packages/shared/test/shared.test.ts`.
 
 ## Catatan urutan
 

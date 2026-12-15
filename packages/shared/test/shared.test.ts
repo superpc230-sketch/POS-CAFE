@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPROVAL_SCOPES, PERMISSIONS, ROLE_CODES, defaultPermissionsFor, passwordProblem, settingsUpdateSchema } from '../src';
+import { APPROVAL_SCOPES, PERMISSIONS, ROLE_CODES, defaultPermissionsFor, passwordProblem, settingsUpdateSchema, stripNul } from '../src';
 
 describe('katalog izin', () => {
   it('kode izin dan wewenang unik serta tidak saling tumpang tindih', () => {
@@ -42,5 +42,16 @@ describe('pengaturan pajak', () => {
     expect(settingsUpdateSchema.safeParse({ ...base, tax: { enabled: false, name: 'PBJT', ratePercent: 0 } }).success).toBe(true);
     expect(settingsUpdateSchema.safeParse({ ...base, tax: { enabled: true, name: 'PBJT', ratePercent: 11.25 } }).success).toBe(true);
     expect(settingsUpdateSchema.safeParse({ ...base, tax: { enabled: true, name: 'PBJT', ratePercent: 10.555 } }).success).toBe(false);
+  });
+});
+
+describe('stripNul', () => {
+  it('membuang karakter NUL dari semua teks bersarang, termasuk nama kunci; nilai lain tetap', () => {
+    const input = { a: 'Bu\u0000di', ['k\u0000ey']: ['x\u0000', 5, null, true, { n: '\u0000\u0000' }], d: undefined, n: 12.5 };
+    expect(stripNul(input)).toEqual({ a: 'Budi', key: ['x', 5, null, true, { n: '' }], d: undefined, n: 12.5 });
+    expect(input.a).toBe('Bu\u0000di'); // data asli tidak diubah
+    const plain = { a: 'aman' };
+    expect(stripNul(plain)).toEqual(plain);
+    expect(stripNul('tanpa nul')).toBe('tanpa nul');
   });
 });
